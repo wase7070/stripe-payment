@@ -50,8 +50,9 @@
       display: none;
     }
     #link-box {
-      direction: ltr;
-      word-break: break-all;
+      direction: rtl;
+      white-space: pre-wrap;
+      word-break: break-word;
       background: #f6f8fa;
       border: 1px solid #ddd;
       border-radius: 8px;
@@ -71,9 +72,9 @@
     <button id="generate">انشئ رابط الدفع</button>
 
     <div id="result">
-      <label>ابعت هذا الرابط للعميل:</label>
+      <label>ابعت هذه الرسالة للعميل (واتساب مثلاً):</label>
       <div id="link-box"></div>
-      <button class="copy-btn" id="copy">نسخ الرابط</button>
+      <button class="copy-btn" id="copy">نسخ الرسالة</button>
       <div id="copied"></div>
     </div>
   </div>
@@ -105,7 +106,9 @@
         const url = new URL('pay.html', window.location.href);
         url.searchParams.set('amount', amount.toFixed(3));
         url.searchParams.set('sig', data.sig);
-        linkBox.textContent = url.toString();
+
+        const message = 'فاتورة من كيال، بمبلغ ' + amount.toFixed(3) + ' د.ك،\nاضغط للدفع:\n' + url.toString();
+        linkBox.textContent = message;
         resultBox.style.display = 'block';
         copiedMsg.textContent = '';
       } catch (err) {
