@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>الدفع</title>
+  <script src="https://js.stripe.com/v3/"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, Segoe UI, Tahoma, sans-serif;
+      background: #f6f8fa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      margin: 0;
+    }
+    .card {
+      background: #fff;
+      padding: 32px;
+      border-radius: 12px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      width: 100%;
+      max-width: 400px;
+    }
+    h1 { font-size: 18px; margin: 0 0 20px; text-align: center; }
+    #card-element {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 16px;
+      background: #fff;
+    }
+    button {
+      width: 100%;
+      padding: 14px;
+      background: #635bff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #message { margin-top: 14px; font-size: 14px; text-align: center; min-height: 20px; }
+    #message.success { color: #16a34a; }
+    #message.error { color: #dc2626; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ادفع بالكارت</h1>
+    <div id="amount-display" style="text-align:center; font-size:28px; font-weight:bold; margin-bottom:20px; color:#333;"></div>
+    <form id="payment-form">
+      <div id="card-element"></div>
+      <button id="submit" type="submit">ادفع الآن</button>
+      <div id="message"></div>
+    </form>
+  </div>
+
+  <script src="checkout.js"></script>
+</body>
+</html>
