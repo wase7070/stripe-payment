@@ -130,5 +130,37 @@ app.post('/create-payment-intent', async (req, res) => {
   }
 });
 
+// Apple Pay / Google Pay need this site's domain registered with Stripe.
+// The server does it with its own key and reports only the status (never the key).
+const WALLET_HOST = process.env.RENDER_EXTERNAL_HOSTNAME || process.env.WALLET_HOST || '';
+
+async function ensureWalletDomain() {
+  if (!WALLET_HOST) return { error: 'no public host on this server' };
+  const list = await stripe.paymentMethodDomains.list({ domain_name: WALLET_HOST, limit: 1 });
+  let d = list.data[0];
+  if (!d) {
+    d = await stripe.paymentMethodDomains.create({ domain_name: WALLET_HOST, enabled: true });
+  } else {
+    if (!d.enabled) d = await stripe.paymentMethodDomains.update(d.id, { enabled: true });
+    if (d.apple_pay.status !== 'active') d = await stripe.paymentMethodDomains.validate(d.id);
+  }
+  return {
+    domain: d.domain_name,
+    livemode: d.livemode,
+    enabled: d.enabled,
+    apple_pay: d.apple_pay,
+    google_pay: d.google_pay,
+  };
+}
+
+app.get('/wallet-status', async (req, res) => {
+  try {
+    res.json(await ensureWalletDomain());
+  } catch (err) {
+    console.error('wallet domain:', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 const port = process.env.PORT || 3000;
 app.listen(port, () => console.log(`Server running on http://localhost:${port}`));
