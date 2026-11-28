@@ -12,6 +12,8 @@ if (!LINK_SECRET) {
 }
 
 app.use(express.json());
+// Apple Pay domain verification file (express.static hides dot-folders by default).
+app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow' }));
 app.use(express.static('public'));
 
 function sign(amountFils, invoiceNumber) {
