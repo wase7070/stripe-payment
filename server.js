@@ -21,6 +21,58 @@ function sign(amountFils, invoiceNumber) {
     .digest('hex');
 }
 
+// Checks the signed link; returns { amountFils, invoiceNumber } or null.
+function verifyLink(amount, invoiceNumber, sig, amountIsFils) {
+  if (!/^\d{1,20}$/.test(String(invoiceNumber || ''))) return null;
+  const amountFils = amountIsFils
+    ? Number(amount)
+    : Math.round(parseFloat(amount) * 1000);
+  if (!Number.isFinite(amountFils) || amountFils <= 0) return null;
+  if (!sig || sig !== sign(amountFils, invoiceNumber)) return null;
+  return { amountFils, invoiceNumber: String(invoiceNumber) };
+}
+
+// Stripe is the record of what was paid: look for a succeeded payment for this invoice.
+async function findPaidIntent(invoiceNumber) {
+  const recent = await stripe.paymentIntents.list({ limit: 100 });
+  let pi = recent.data.find(
+    (p) => p.status === 'succeeded' && p.metadata && p.metadata.invoiceNumber === invoiceNumber
+  );
+  if (!pi) {
+    try {
+      const found = await stripe.paymentIntents.search({
+        query: `metadata['invoiceNumber']:'${invoiceNumber}' AND status:'succeeded'`,
+        limit: 1,
+      });
+      pi = found.data[0];
+    } catch (err) {
+      console.error('search failed:', err.message);
+    }
+  }
+  return pi || null;
+}
+
+async function receiptFor(pi) {
+  const receipt = {
+    paid: true,
+    amountFils: pi.amount_received || pi.amount,
+    paymentId: pi.id,
+    paidAt: pi.created * 1000,
+    card: null,
+  };
+  if (pi.latest_charge) {
+    try {
+      const charge = await stripe.charges.retrieve(pi.latest_charge);
+      receipt.paidAt = charge.created * 1000;
+      const c = charge.payment_method_details && charge.payment_method_details.card;
+      if (c) receipt.card = { brand: c.brand, last4: c.last4 };
+    } catch (err) {
+      console.error('charge lookup failed:', err.message);
+    }
+  }
+  return receipt;
+}
+
 // Merchant-side: turn a KWD amount into a signed link the customer can't tamper with.
 app.post('/generate-link', (req, res) => {
   const amountKwd = Number(req.body.amount);
@@ -28,30 +80,44 @@ app.post('/generate-link', (req, res) => {
     return res.status(400).json({ error: 'مبلغ غير صالح' });
   }
   const amountFils = Math.round(amountKwd * 1000);
-  // Simple unique invoice number: date prefix + random digits.
   const invoiceNumber = Date.now().toString().slice(-8);
   const sig = sign(amountFils, invoiceNumber);
   res.json({ amountFils, invoiceNumber, sig });
 });
 
-// Create a PaymentIntent. amount is in the smallest currency unit
-// (e.g. fils for KWD, so 1.500 KWD = 1500).
+// Customer page asks: is this invoice already paid?
+app.get('/invoice-status', async (req, res) => {
+  const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);
+  if (!link) return res.status(400).json({ error: 'رابط غير صالح' });
+  try {
+    const pi = await findPaidIntent(link.invoiceNumber);
+    if (!pi) return res.json({ paid: false });
+    res.json(await receiptFor(pi));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'تعذر التحقق من حالة الفاتورة' });
+  }
+});
+
 app.post('/create-payment-intent', async (req, res) => {
   try {
     const { amount, invoiceNumber, sig, currency } = req.body;
-    const amountFils = Number(amount);
-    if (!Number.isFinite(amountFils) || amountFils <= 0) {
-      return res.status(400).json({ error: 'مبلغ غير صالح' });
-    }
-    if (!invoiceNumber || !sig || sig !== sign(amountFils, invoiceNumber)) {
+    const link = verifyLink(amount, invoiceNumber, sig, true);
+    if (!link) {
       return res.status(400).json({ error: 'رابط غير صالح أو تم التلاعب به' });
     }
 
+    // Never charge the same invoice twice.
+    const already = await findPaidIntent(link.invoiceNumber);
+    if (already) {
+      return res.status(409).json({ error: 'هذه الفاتورة مدفوعة بالفعل', paid: true });
+    }
+
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: amountFils,
+      amount: link.amountFils,
       currency: currency || 'kwd',
-      metadata: { invoiceNumber },
-      // No name/email/address collected or required.
+      description: `فاتورة كيال رقم ${link.invoiceNumber}`,
+      metadata: { invoiceNumber: link.invoiceNumber },
       automatic_payment_methods: { enabled: true },
     });
 

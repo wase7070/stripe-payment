@@ -3,130 +3,123 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>إنشاء رابط دفع</title>
+  <meta name="theme-color" content="#0b1f3a" />
+  <title>إنشاء فاتورة — كيال</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet" />
   <style>
+    :root { --navy:#0b1f3a; --navy-2:#16345f; --gold:#c9a24b; --ink:#1c2433; --muted:#6b7487; --line:#e7e9ef; --bg:#eef1f6; --green:#15803d; }
     * { box-sizing: border-box; }
     body {
-      font-family: -apple-system, Segoe UI, Tahoma, sans-serif;
-      background: #f6f8fa;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      min-height: 100vh;
-      margin: 0;
-      padding: 16px;
+      margin: 0; min-height: 100vh; font-family: 'Tajawal', -apple-system, 'Segoe UI', Tahoma, sans-serif; color: var(--ink);
+      background: radial-gradient(1200px 500px at 50% -200px, #1d3f72 0%, transparent 70%), linear-gradient(180deg, var(--navy) 0, var(--navy) 240px, var(--bg) 240px);
+      display: flex; justify-content: center; padding: 28px 16px 40px;
     }
-    .card {
-      background: #fff;
-      padding: 32px;
-      border-radius: 12px;
-      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
-      width: 100%;
-      max-width: 420px;
-    }
-    h1 { font-size: 18px; margin: 0 0 20px; text-align: center; }
-    label { display: block; font-size: 14px; color: #555; margin-bottom: 6px; }
+    .wrap { width: 100%; max-width: 440px; }
+    .brand { display: flex; align-items: center; gap: 14px; color: #fff; margin-bottom: 22px; }
+    .logo { width: 54px; height: 54px; border-radius: 16px; background: linear-gradient(135deg, var(--gold), #e8cf8a); color: var(--navy); font-weight: 800; font-size: 26px; display: grid; place-items: center; }
+    .brand-name { font-size: 20px; font-weight: 800; }
+    .brand-sub { font-size: 13px; color: #b9c6dc; margin-top: 2px; }
+    .card { background: #fff; border-radius: 22px; padding: 24px; box-shadow: 0 20px 50px rgba(11,31,58,.18); }
+    h1 { font-size: 19px; margin: 0 0 18px; }
+    label { display: block; font-size: 14px; font-weight: 700; margin-bottom: 8px; }
+    .amount-input { position: relative; }
     input {
-      width: 100%;
-      padding: 14px;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      font-size: 18px;
-      margin-bottom: 16px;
-      text-align: center;
+      width: 100%; padding: 16px 16px 16px 56px; border: 1.5px solid var(--line); border-radius: 14px;
+      font-family: inherit; font-size: 24px; font-weight: 800; color: var(--navy); text-align: center; outline: none;
     }
+    input:focus { border-color: var(--navy-2); box-shadow: 0 0 0 4px rgba(22,52,95,.1); }
+    .cur { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--gold); font-weight: 800; }
     button {
-      width: 100%;
-      padding: 14px;
-      background: #635bff;
-      color: #fff;
-      border: none;
-      border-radius: 8px;
-      font-size: 16px;
-      cursor: pointer;
+      width: 100%; margin-top: 16px; padding: 15px; border: 0; border-radius: 14px; cursor: pointer;
+      font-family: inherit; font-size: 16px; font-weight: 800; color: #fff;
+      background: linear-gradient(135deg, var(--navy-2), var(--navy)); box-shadow: 0 10px 24px rgba(11,31,58,.25);
     }
-    #result {
-      margin-top: 20px;
-      display: none;
-    }
+    button:disabled { opacity: .6; }
+    #result { margin-top: 22px; }
+    .result-label { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
     #link-box {
-      direction: rtl;
-      white-space: pre-wrap;
-      word-break: break-word;
-      background: #f6f8fa;
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      padding: 12px;
-      font-size: 13px;
-      margin-bottom: 10px;
+      white-space: pre-wrap; word-break: break-word; background: #f7f8fb; border: 1px solid var(--line);
+      border-radius: 14px; padding: 14px; font-size: 13.5px; line-height: 1.7;
     }
-    .copy-btn { background: #16a34a; }
-    #copied { color: #16a34a; font-size: 13px; text-align: center; min-height: 18px; }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .copy-btn { background: var(--green); box-shadow: none; }
+    .wa-btn { background: #25d366; box-shadow: none; }
+    .open-btn { background: #fff; color: var(--navy); border: 1.5px solid var(--line); box-shadow: none; }
+    #copied { color: var(--green); font-size: 13px; text-align: center; min-height: 18px; margin-top: 8px; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
-  <div class="card">
-    <h1>حدد المبلغ للعميل</h1>
-    <label for="amount">المبلغ (دينار كويتي)</label>
-    <input type="number" id="amount" step="0.001" min="0.001" placeholder="مثال: 15.750" />
-    <button id="generate">انشئ رابط الدفع</button>
+  <div class="wrap">
+    <header class="brand">
+      <div class="logo">ك</div>
+      <div><div class="brand-name">كيال الكويت</div><div class="brand-sub">إنشاء فاتورة دفع</div></div>
+    </header>
 
-    <div id="result">
-      <label>ابعت هذه الرسالة للعميل (واتساب مثلاً):</label>
-      <div id="link-box"></div>
-      <button class="copy-btn" id="copy">نسخ الرسالة</button>
-      <div id="copied"></div>
-    </div>
+    <main class="card">
+      <h1>حدد مبلغ الفاتورة للعميل</h1>
+      <label for="amount">المبلغ</label>
+      <div class="amount-input">
+        <input type="number" id="amount" step="0.001" min="0.001" placeholder="0.000" inputmode="decimal" />
+        <span class="cur">د.ك</span>
+      </div>
+      <button id="generate">إنشاء رابط الدفع</button>
+
+      <div id="result" hidden>
+        <div class="result-label">ابعت هذه الرسالة للعميل:</div>
+        <div id="link-box"></div>
+        <div class="actions">
+          <button class="copy-btn" id="copy">نسخ الرسالة</button>
+          <button class="wa-btn" id="wa">إرسال واتساب</button>
+        </div>
+        <button class="open-btn" id="open">فتح صفحة الفاتورة</button>
+        <div id="copied"></div>
+      </div>
+    </main>
   </div>
 
   <script>
-    const amountInput = document.getElementById('amount');
-    const generateBtn = document.getElementById('generate');
-    const resultBox = document.getElementById('result');
-    const linkBox = document.getElementById('link-box');
-    const copyBtn = document.getElementById('copy');
-    const copiedMsg = document.getElementById('copied');
+    const $ = (id) => document.getElementById(id);
+    let lastUrl = '';
 
-    generateBtn.addEventListener('click', async () => {
-      const amount = parseFloat(amountInput.value);
-      if (!Number.isFinite(amount) || amount <= 0) {
-        alert('اكتب مبلغ صحيح');
-        return;
-      }
-      generateBtn.disabled = true;
+    $('generate').addEventListener('click', async () => {
+      const amount = parseFloat($('amount').value);
+      if (!Number.isFinite(amount) || amount <= 0) { alert('اكتب مبلغ صحيح'); return; }
+      $('generate').disabled = true;
       try {
         const res = await fetch('/generate-link', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ amount }),
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }),
         });
         const data = await res.json();
         if (data.error) throw new Error(data.error);
 
-        const url = new URL('pay.html', window.location.href);
+        const url = new URL('pay.html', location.href);
         url.searchParams.set('amount', amount.toFixed(3));
         url.searchParams.set('inv', data.invoiceNumber);
         url.searchParams.set('sig', data.sig);
+        lastUrl = url.toString();
 
-        const message = 'فاتورة من كيال، رقم ' + data.invoiceNumber + '، بمبلغ ' + amount.toFixed(3) + ' د.ك،\nاضغط للدفع:\n' + url.toString();
-        linkBox.textContent = message;
-        resultBox.style.display = 'block';
-        copiedMsg.textContent = '';
+        $('link-box').textContent =
+          'فاتورة من كيال الكويت، رقم ' + data.invoiceNumber + '، بمبلغ ' + amount.toFixed(3) + ' د.ك،\nاضغط للدفع:\n' + lastUrl;
+        $('result').hidden = false;
+        $('copied').textContent = '';
       } catch (err) {
         alert('حصل خطأ: ' + err.message);
       } finally {
-        generateBtn.disabled = false;
+        $('generate').disabled = false;
       }
     });
 
-    copyBtn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(linkBox.textContent);
-        copiedMsg.textContent = 'تم النسخ';
-      } catch (e) {
-        copiedMsg.textContent = 'انسخ الرابط يدوياً من المربع فوق';
-      }
+    $('copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('link-box').textContent); $('copied').textContent = 'تم النسخ'; }
+      catch (e) { $('copied').textContent = 'انسخ الرسالة يدوياً من المربع'; }
     });
+    $('wa').addEventListener('click', () => {
+      window.open('https://wa.me/?text=' + encodeURIComponent($('link-box').textContent), '_blank');
+    });
+    $('open').addEventListener('click', () => { if (lastUrl) window.open(lastUrl, '_blank'); });
   </script>
 </body>
 </html>

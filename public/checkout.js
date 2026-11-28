@@ -1,88 +1,141 @@
-// Live publishable key — safe to be public (matches the live secret key on the server).
-const stripe = Stripe('pk_live_51UKmaIGZEgfaDvy0MpwEPf6crHSs9HlymVaK6xw7SgLbZ9EqbVggdDDbFCKbZlIJBDM8olwBWqNuNsL2bK2l3CJO00bckjySwd');
+// Publishable keys are public by design. Local testing uses test mode; the live site uses live mode.
+const IS_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const PUBLISHABLE_KEY = IS_LOCAL
+  ? 'pk_test_51UKmaIGZEgfaDvy0k78xwZ7Cl5R3WL4i3mHrbymeZR8CQ7XuShNjfKp1oR7szCATlXBzLaeRdur6UDnX6Q9ue7RA003LMg7CEd'
+  : 'pk_live_51UKmaIGZEgfaDvy0MpwEPf6crHSs9HlymVaK6xw7SgLbZ9EqbVggdDDbFCKbZlIJBDM8olwBWqNuNsL2bK2l3CJO00bckjySwd';
 
-const elements = stripe.elements();
-
-// Single combined card field: number + expiry + CVC only.
-// hidePostalCode removes the ZIP/postal field that Stripe shows by default.
-const card = elements.create('card', {
-  hidePostalCode: true,
-  style: {
-    base: { fontSize: '16px', color: '#32325d' },
-  },
-});
-card.mount('#card-element');
-
-const form = document.getElementById('payment-form');
-const submitBtn = document.getElementById('submit');
-const messageEl = document.getElementById('message');
-const amountDisplay = document.getElementById('amount-display');
-const invoiceDisplay = document.getElementById('invoice-display');
-const statusBadge = document.getElementById('status-badge');
-
-// Amount + invoice number are set by the merchant via the link's query params
-// (?amount=15.750&inv=...&sig=...), never typed by the customer.
 const CURRENCY = 'kwd';
-const params = new URLSearchParams(window.location.search);
-const amountKwdStr = params.get('amount');
-const amountKwd = parseFloat(amountKwdStr);
+const $ = (id) => document.getElementById(id);
+
+const params = new URLSearchParams(location.search);
+const AMOUNT_STR = params.get('amount');
+const amountKwd = parseFloat(AMOUNT_STR);
 const SIG = params.get('sig');
 const INVOICE_NUMBER = params.get('inv');
-const AMOUNT_FILS = Number.isFinite(amountKwd) && amountKwd > 0
-  ? Math.round(amountKwd * 1000)
-  : null;
+const AMOUNT_FILS = Number.isFinite(amountKwd) && amountKwd > 0 ? Math.round(amountKwd * 1000) : null;
+const LOCAL_KEY = 'kayal_paid_' + INVOICE_NUMBER;
 
-if (AMOUNT_FILS && SIG && INVOICE_NUMBER) {
-  amountDisplay.textContent = amountKwd.toFixed(3) + ' د.ك';
-  invoiceDisplay.textContent = INVOICE_NUMBER;
-} else {
-  amountDisplay.textContent = 'رابط غير صالح';
-  invoiceDisplay.textContent = '-';
-  submitBtn.disabled = true;
+function show(view) {
+  ['loading', 'invalid-view', 'pay-view', 'paid-view'].forEach((id) => { $(id).hidden = id !== view; });
 }
 
-form.addEventListener('submit', async (e) => {
+function fmtKwd(fils) { return (fils / 1000).toFixed(3) + ' د.ك'; }
+
+function fmtDate(ms) {
+  try {
+    return new Date(ms).toLocaleString('ar-KW', {
+      year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit',
+    });
+  } catch (e) { return new Date(ms).toLocaleString(); }
+}
+
+function showPaid(r) {
+  $('r-amount').textContent = fmtKwd(r.amountFils || AMOUNT_FILS);
+  $('r-invoice').textContent = INVOICE_NUMBER;
+  $('r-payment').textContent = r.paymentId || '—';
+  if (r.card && r.card.last4) {
+    $('r-card').textContent = (r.card.brand || '').toUpperCase() + ' •••• ' + r.card.last4;
+  } else {
+    $('r-card-row').hidden = true;
+  }
+  $('r-date').textContent = fmtDate(r.paidAt || Date.now());
+  show('paid-view');
+}
+
+function rememberPaid(r) {
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(r)); } catch (e) {}
+}
+function recallPaid() {
+  try { return JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch (e) { return null; }
+}
+
+async function fetchStatus() {
+  const q = new URLSearchParams({ amount: AMOUNT_STR, inv: INVOICE_NUMBER, sig: SIG });
+  const res = await fetch('/invoice-status?' + q.toString());
+  return res.json();
+}
+
+let stripe, card;
+function mountCard() {
+  stripe = Stripe(PUBLISHABLE_KEY, { locale: 'ar' });
+  const elements = stripe.elements({
+    fonts: [{ cssSrc: 'https://fonts.googleapis.com/css2?family=Tajawal:wght@500&display=swap' }],
+  });
+  card = elements.create('card', {
+    hidePostalCode: true,
+    style: {
+      base: {
+        fontFamily: 'Tajawal, sans-serif', fontSize: '17px', color: '#1c2433',
+        '::placeholder': { color: '#9aa3b5' },
+      },
+      invalid: { color: '#c62828' },
+    },
+  });
+  card.mount('#card-element');
+}
+
+async function init() {
+  if (!AMOUNT_FILS || !SIG || !INVOICE_NUMBER) { show('invalid-view'); return; }
+  $('amount-display').textContent = amountKwd.toFixed(3);
+  $('invoice-display').textContent = INVOICE_NUMBER;
+  $('submit').textContent = 'ادفع ' + amountKwd.toFixed(3) + ' د.ك';
+
+  try {
+    const status = await fetchStatus();
+    if (status.error) { show('invalid-view'); return; }
+    if (status.paid) { rememberPaid(status); showPaid(status); return; }
+  } catch (e) {
+    // Server unreachable: fall back to what this device already knows.
+  }
+  const local = recallPaid();
+  if (local) { showPaid(local); return; }
+
+  mountCard();
+  show('pay-view');
+}
+
+$('payment-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!AMOUNT_FILS || !SIG || !INVOICE_NUMBER) return;
-  submitBtn.disabled = true;
-  messageEl.textContent = '';
-  messageEl.className = '';
+  const btn = $('submit');
+  const msg = $('message');
+  btn.disabled = true;
+  const label = btn.textContent;
+  btn.textContent = 'جاري الدفع…';
+  msg.textContent = '';
 
   try {
     const res = await fetch('/create-payment-intent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        amount: AMOUNT_FILS,
-        invoiceNumber: INVOICE_NUMBER,
-        sig: SIG,
-        currency: CURRENCY,
-      }),
+      body: JSON.stringify({ amount: AMOUNT_FILS, invoiceNumber: INVOICE_NUMBER, sig: SIG, currency: CURRENCY }),
     });
-    const { clientSecret, error: serverError } = await res.json();
-    if (serverError) throw new Error(serverError);
+    const data = await res.json();
+    if (data.paid) { const s = await fetchStatus(); if (s.paid) { rememberPaid(s); showPaid(s); return; } }
+    if (data.error) throw new Error(data.error);
 
-    const { error, paymentIntent } = await stripe.confirmCardPayment(clientSecret, {
+    const { error, paymentIntent } = await stripe.confirmCardPayment(data.clientSecret, {
       payment_method: { card },
     });
+    if (error) throw new Error(error.message);
 
-    if (error) {
-      messageEl.textContent = error.message;
-      messageEl.className = 'error';
-    } else if (paymentIntent && paymentIntent.status === 'succeeded') {
-      messageEl.textContent = 'تم الدفع بنجاح';
-      messageEl.className = 'success';
-      statusBadge.textContent = 'مدفوع';
-      statusBadge.classList.add('paid');
-      document.getElementById('card-element').style.display = 'none';
-      submitBtn.style.display = 'none';
-      form.reset();
-      card.clear();
+    if (paymentIntent && paymentIntent.status === 'succeeded') {
+      let receipt = {
+        paid: true,
+        amountFils: paymentIntent.amount,
+        paymentId: paymentIntent.id,
+        paidAt: Date.now(),
+      };
+      try { const s = await fetchStatus(); if (s.paid) receipt = s; } catch (_) {}
+      rememberPaid(receipt);
+      showPaid(receipt);
+      return;
     }
+    throw new Error('لم تكتمل عملية الدفع، حاول مرة أخرى');
   } catch (err) {
-    messageEl.textContent = err.message;
-    messageEl.className = 'error';
-  } finally {
-    submitBtn.disabled = false;
+    msg.textContent = err.message;
+    btn.disabled = false;
+    btn.textContent = label;
   }
 });
+
+init();
