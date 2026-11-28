@@ -15,6 +15,7 @@
       justify-content: center;
       min-height: 100vh;
       margin: 0;
+      padding: 16px;
     }
     .card {
       background: #fff;
@@ -24,7 +25,36 @@
       width: 100%;
       max-width: 400px;
     }
-    h1 { font-size: 18px; margin: 0 0 20px; text-align: center; }
+    h1 { font-size: 18px; margin: 0 0 4px; text-align: center; }
+    .ig-link {
+      display: block;
+      text-align: center;
+      font-size: 13px;
+      color: #8a3ab9;
+      text-decoration: none;
+      margin-bottom: 18px;
+    }
+    .ig-link:hover { text-decoration: underline; }
+    .amount-label { text-align:center; font-size:13px; color:#888; margin-bottom:6px; }
+    #amount-display { text-align:center; font-size:28px; font-weight:bold; margin-bottom:10px; color:#333; }
+    .invoice-no { text-align:center; font-size:13px; color:#888; margin-bottom:18px; }
+    .invoice-no span { color:#333; font-weight:600; }
+
+    #status-badge {
+      text-align: center;
+      padding: 10px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 18px;
+      background: #f1f1f1;
+      color: #777;
+    }
+    #status-badge.paid {
+      background: #dcfce7;
+      color: #15803d;
+    }
+
     #card-element {
       border: 1px solid #ddd;
       border-radius: 8px;
@@ -51,8 +81,14 @@
 <body>
   <div class="card">
     <h1>فاتورة من كيال</h1>
-    <div style="text-align:center; font-size:13px; color:#888; margin-bottom:8px;">المبلغ المطلوب سداده</div>
-    <div id="amount-display" style="text-align:center; font-size:28px; font-weight:bold; margin-bottom:20px; color:#333;"></div>
+    <a class="ig-link" href="https://www.instagram.com/kiaaal.qs/?hl=ar" target="_blank" rel="noopener">instagram.com/kiaaal.qs</a>
+
+    <div class="amount-label">المبلغ المطلوب سداده</div>
+    <div id="amount-display"></div>
+    <div class="invoice-no">رقم الفاتورة: <span id="invoice-display"></span></div>
+
+    <div id="status-badge">لسه ما اتدفعتش</div>
+
     <form id="payment-form">
       <div id="card-element"></div>
       <button id="submit" type="submit">ادفع الآن</button>

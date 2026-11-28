@@ -17,28 +17,33 @@ const form = document.getElementById('payment-form');
 const submitBtn = document.getElementById('submit');
 const messageEl = document.getElementById('message');
 const amountDisplay = document.getElementById('amount-display');
+const invoiceDisplay = document.getElementById('invoice-display');
+const statusBadge = document.getElementById('status-badge');
 
-// Amount is set by the merchant via the link's ?amount= query param
-// (in KWD, e.g. ?amount=15.750), never typed by the customer.
+// Amount + invoice number are set by the merchant via the link's query params
+// (?amount=15.750&inv=...&sig=...), never typed by the customer.
 const CURRENCY = 'kwd';
 const params = new URLSearchParams(window.location.search);
 const amountKwdStr = params.get('amount');
 const amountKwd = parseFloat(amountKwdStr);
 const SIG = params.get('sig');
+const INVOICE_NUMBER = params.get('inv');
 const AMOUNT_FILS = Number.isFinite(amountKwd) && amountKwd > 0
   ? Math.round(amountKwd * 1000)
   : null;
 
-if (AMOUNT_FILS && SIG) {
+if (AMOUNT_FILS && SIG && INVOICE_NUMBER) {
   amountDisplay.textContent = amountKwd.toFixed(3) + ' د.ك';
+  invoiceDisplay.textContent = INVOICE_NUMBER;
 } else {
   amountDisplay.textContent = 'رابط غير صالح';
+  invoiceDisplay.textContent = '-';
   submitBtn.disabled = true;
 }
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!AMOUNT_FILS || !SIG) return;
+  if (!AMOUNT_FILS || !SIG || !INVOICE_NUMBER) return;
   submitBtn.disabled = true;
   messageEl.textContent = '';
   messageEl.className = '';
@@ -47,7 +52,12 @@ form.addEventListener('submit', async (e) => {
     const res = await fetch('/create-payment-intent', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: AMOUNT_FILS, sig: SIG, currency: CURRENCY }),
+      body: JSON.stringify({
+        amount: AMOUNT_FILS,
+        invoiceNumber: INVOICE_NUMBER,
+        sig: SIG,
+        currency: CURRENCY,
+      }),
     });
     const { clientSecret, error: serverError } = await res.json();
     if (serverError) throw new Error(serverError);
@@ -62,6 +72,10 @@ form.addEventListener('submit', async (e) => {
     } else if (paymentIntent && paymentIntent.status === 'succeeded') {
       messageEl.textContent = 'تم الدفع بنجاح';
       messageEl.className = 'success';
+      statusBadge.textContent = 'مدفوع';
+      statusBadge.classList.add('paid');
+      document.getElementById('card-element').style.display = 'none';
+      submitBtn.style.display = 'none';
       form.reset();
       card.clear();
     }

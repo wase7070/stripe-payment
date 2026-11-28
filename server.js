@@ -14,10 +14,10 @@ if (!LINK_SECRET) {
 app.use(express.json());
 app.use(express.static('public'));
 
-function sign(amountFils) {
+function sign(amountFils, invoiceNumber) {
   return crypto
     .createHmac('sha256', LINK_SECRET)
-    .update(String(amountFils))
+    .update(`${amountFils}:${invoiceNumber}`)
     .digest('hex');
 }
 
@@ -28,26 +28,29 @@ app.post('/generate-link', (req, res) => {
     return res.status(400).json({ error: 'مبلغ غير صالح' });
   }
   const amountFils = Math.round(amountKwd * 1000);
-  const sig = sign(amountFils);
-  res.json({ amountFils, sig });
+  // Simple unique invoice number: date prefix + random digits.
+  const invoiceNumber = Date.now().toString().slice(-8);
+  const sig = sign(amountFils, invoiceNumber);
+  res.json({ amountFils, invoiceNumber, sig });
 });
 
 // Create a PaymentIntent. amount is in the smallest currency unit
 // (e.g. fils for KWD, so 1.500 KWD = 1500).
 app.post('/create-payment-intent', async (req, res) => {
   try {
-    const { amount, sig, currency } = req.body;
+    const { amount, invoiceNumber, sig, currency } = req.body;
     const amountFils = Number(amount);
     if (!Number.isFinite(amountFils) || amountFils <= 0) {
       return res.status(400).json({ error: 'مبلغ غير صالح' });
     }
-    if (!sig || sig !== sign(amountFils)) {
+    if (!invoiceNumber || !sig || sig !== sign(amountFils, invoiceNumber)) {
       return res.status(400).json({ error: 'رابط غير صالح أو تم التلاعب به' });
     }
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amountFils,
       currency: currency || 'kwd',
+      metadata: { invoiceNumber },
       // No name/email/address collected or required.
       automatic_payment_methods: { enabled: true },
     });

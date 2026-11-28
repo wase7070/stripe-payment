@@ -105,9 +105,10 @@
 
         const url = new URL('pay.html', window.location.href);
         url.searchParams.set('amount', amount.toFixed(3));
+        url.searchParams.set('inv', data.invoiceNumber);
         url.searchParams.set('sig', data.sig);
 
-        const message = 'فاتورة من كيال، بمبلغ ' + amount.toFixed(3) + ' د.ك،\nاضغط للدفع:\n' + url.toString();
+        const message = 'فاتورة من كيال، رقم ' + data.invoiceNumber + '، بمبلغ ' + amount.toFixed(3) + ' د.ك،\nاضغط للدفع:\n' + url.toString();
         linkBox.textContent = message;
         resultBox.style.display = 'block';
         copiedMsg.textContent = '';
