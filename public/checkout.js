@@ -1,5 +1,5 @@
-// Replace with your own pk_test_/pk_live_ key.
-const stripe = Stripe('pk_test_51UKmaIGZEgfaDvy0k78xwZ7Cl5R3WL4i3mHrbymeZR8CQ7XuShNjfKp1oR7szCATlXBzLaeRdur6UDnX6Q9ue7RA003LMg7CEd');
+// Live publishable key — safe to be public (matches the live secret key on the server).
+const stripe = Stripe('pk_live_51UKmaIGZEgfaDvy0MpwEPf6crHSs9HlymVaK6xw7SgLbZ9EqbVggdDDbFCKbZlIJBDM8olwBWqNuNsL2bK2l3CJO00bckjySwd');
 
 const elements = stripe.elements();
 
