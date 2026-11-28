@@ -5,6 +5,17 @@
   const view = document.getElementById('pay-view');
   let started = false;
 
+  // Add &debug=1 to an invoice link to show wallet diagnostics on the page.
+  const DEBUG = new URLSearchParams(location.search).get('debug') === '1';
+  function debugNote(text) {
+    if (!DEBUG) return;
+    const box = document.createElement('pre');
+    box.style.cssText = 'direction:ltr;white-space:pre-wrap;font:12px monospace;background:#fff8e1;' +
+      'border:1px solid #c9a14a;border-radius:10px;padding:10px;margin:0 0 14px';
+    box.textContent = text.split(' | ').join('\n');
+    view.insertBefore(box, view.firstChild);
+  }
+
   const CSS = `
     #wl-express,#wl-selected{border-radius:14px;overflow:hidden;box-shadow:0 10px 24px rgba(11,31,58,.22)}
     .wl-or{display:flex;align-items:center;gap:14px;color:#a8873f;font-size:13px;font-weight:700;margin:22px 0}
@@ -39,7 +50,16 @@
     });
 
     // null = this device/browser has no wallet: the page stays as it is.
-    const available = await paymentRequest.canMakePayment();
+    let available = null;
+    try {
+      available = await paymentRequest.canMakePayment();
+    } catch (err) {
+      debugNote('canMakePayment error: ' + err.message);
+      return;
+    }
+    debugNote('host=' + location.hostname + ' | ApplePaySession=' + !!window.ApplePaySession +
+      ' | canMakePayments=' + (window.ApplePaySession ? ApplePaySession.canMakePayments() : '-') +
+      ' | canMakePayment=' + JSON.stringify(available) + ' | key=' + PUBLISHABLE_KEY.slice(0, 8));
     if (!available || !(available.applePay || available.googlePay)) return;
     const walletId = available.applePay ? 'apple' : 'google';
     const walletName = available.applePay ? 'Apple Pay' : 'Google Pay (Google Wallet)';
