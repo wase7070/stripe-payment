@@ -11,10 +11,12 @@ import { cn } from '@/lib/utils';
 
 export type Loaded<T> = { data: T | null; loading: boolean; failed: boolean; reload: () => void };
 
-export function useOwnerData<T>(url: string, onSignedOut: () => void): Loaded<T> {
-  const [state, setState] = useState<{ url: string; data: T | null; loading: boolean; failed: boolean }>({ url, data: null, loading: true, failed: false });
+// A null address means this user may not read that data, so nothing is requested.
+export function useOwnerData<T>(url: string | null, onSignedOut: () => void): Loaded<T> {
+  const [state, setState] = useState<{ url: string | null; data: T | null; loading: boolean; failed: boolean }>({ url, data: null, loading: true, failed: false });
   const [round, setRound] = useState(0);
   useEffect(() => {
+    if (url === null) return;
     const abort = new AbortController();
     // Figures from another period are dropped at once, so they are never shown under the wrong label.
     setState((s) => ({ url, data: s.url === url ? s.data : null, loading: true, failed: false }));

@@ -52,6 +52,11 @@ const TEXT = {
   loginTitle: ['دخول صاحب العمل', 'Owner sign-in'],
   loginHint: ['أدخل كلمة المرور لعرض الرصيد وإنشاء الفواتير', 'Enter your password to see balances and create invoices'],
   password: ['كلمة المرور', 'Password'],
+  username: ['اسم المستخدم', 'User name'],
+  otpCode: ['رمز تطبيق المصادقة (6 أرقام)', 'Authenticator code (6 digits)'],
+  errCredentials: ['بيانات الدخول غير صحيحة', 'The sign-in details are not correct'],
+  errTooMany: ['طلبات كثيرة، حاول بعد قليل', 'Too many requests, try again shortly'],
+  errForbidden: ['ليس لديك صلاحية لهذا الإجراء', 'You do not have permission for this'],
   showPassword: ['إظهار كلمة المرور', 'Show password'],
   hidePassword: ['إخفاء كلمة المرور', 'Hide password'],
   signIn: ['دخول', 'Sign in'],
@@ -164,7 +169,7 @@ export type Key = keyof typeof TEXT;
 type T = (key: Key, values?: Record<string, string | number>) => string;
 
 // The server answers in Arabic; these map its known messages so English stays English.
-const SERVER_KEYS: Key[] = ['errPassword', 'errLocked', 'errNoPassword', 'errAmountStep', 'errBadLink', 'errAlreadyPaid', 'errBusy', 'errStart', 'errIncomplete'];
+const SERVER_KEYS: Key[] = ['errCredentials', 'errTooMany', 'errForbidden', 'errPassword', 'errLocked', 'errNoPassword', 'errAmountStep', 'errBadLink', 'errAlreadyPaid', 'errBusy', 'errStart', 'errIncomplete'];
 export function serverMessage(message: string | undefined, t: T): string {
   if (!message) return t('errGeneric');
   const key = SERVER_KEYS.find((k) => TEXT[k][0] === message);

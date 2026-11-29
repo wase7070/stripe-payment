@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "start": "node server.js",
-    "build:ui": "npm --prefix web ci --include=dev --ignore-scripts && npm --prefix web run build"
+    "build:ui": "npm --prefix web ci --include=dev --ignore-scripts && npm --prefix web run build",
+    "test:security": "node --test security/security.test.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",
@@ -12,6 +13,6 @@
     "stripe": "^16.2.0"
   },
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=24.7.0"
   }
 }

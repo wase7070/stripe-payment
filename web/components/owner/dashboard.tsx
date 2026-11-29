@@ -26,13 +26,14 @@ const ALL = [...VIEWS.map((v) => v.id), 'deposits'] as const;
 type View = (typeof ALL)[number];
 const viewFromHash = (): View => ALL.find((v) => `#${v}` === location.hash) || 'overview';
 
-export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
+export function Dashboard({ permissions, onSignedOut }: { permissions: string[]; onSignedOut: () => void }) {
+  const reads = permissions.includes('payments:read');
   const { t } = useI18n();
   const [view, setView] = useState<View>('overview');
   const [days, setDays] = useState(30);
   const [preset, setPreset] = useState('all'); // status the invoices screen opens with
-  const balance = useOwnerData<Balance>('/api/balance', onSignedOut);
-  const payments = useOwnerData<Payments>(`/api/payments?days=${days}`, onSignedOut);
+  const balance = useOwnerData<Balance>(permissions.includes('balance:read') ? '/api/balance' : null, onSignedOut);
+  const payments = useOwnerData<Payments>(reads ? `/api/payments?days=${days}` : null, onSignedOut);
 
   // The address keeps the current screen, so Back and reload behave as expected.
   useEffect(() => {
@@ -53,8 +54,10 @@ export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
     } catch { toast.error(t('logoutFailed')); }
   }
 
-  const active: View = view === 'deposits' ? 'more' : view;
-  const nav = (mobile: boolean) => VIEWS.map(({ id, key, icon: Icon }) => {
+  // Staff who may only create invoices see only that screen.
+  const shown: View = reads ? view : 'invoice';
+  const active: View = shown === 'deposits' ? 'more' : shown;
+  const nav = (mobile: boolean) => VIEWS.filter((v) => reads || v.id === 'invoice').map(({ id, key, icon: Icon }) => {
     const add = mobile && id === 'invoice';
     return (
       <li key={id} className={mobile ? 'flex-1' : ''}>
@@ -90,12 +93,12 @@ export function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
           </div>
         </header>
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 pt-5 pb-28 outline-none md:px-8 md:pb-10">
-          {view === 'overview' && <Overview balance={balance} payments={payments} days={days} onDays={setDays} onNewInvoice={() => go('invoice')} onViewAll={() => openInvoices('all')} />}
-          {view === 'invoice' && <NewInvoice onSignedOut={onSignedOut} />}
-          {view === 'transactions' && <Transactions key={preset} initialStatus={preset} payments={payments} days={days} onDays={setDays} onNewInvoice={() => go('invoice')} />}
-          {view === 'orders' && <Orders />}
-          {view === 'more' && <More onDeposits={() => go('deposits')} onLinks={() => go('invoice')} onRefunds={() => openInvoices('refunds')} />}
-          {view === 'deposits' && <Deposits onBack={() => go('more')} onSignedOut={onSignedOut} />}
+          {shown === 'overview' && <Overview balance={balance} payments={payments} days={days} onDays={setDays} onNewInvoice={() => go('invoice')} onViewAll={() => openInvoices('all')} />}
+          {shown === 'invoice' && <NewInvoice onSignedOut={onSignedOut} />}
+          {shown === 'transactions' && <Transactions key={preset} initialStatus={preset} payments={payments} days={days} onDays={setDays} onNewInvoice={() => go('invoice')} />}
+          {shown === 'orders' && <Orders />}
+          {shown === 'more' && <More onDeposits={() => go('deposits')} onLinks={() => go('invoice')} onRefunds={() => openInvoices('refunds')} />}
+          {shown === 'deposits' && <Deposits onBack={() => go('more')} onSignedOut={onSignedOut} />}
         </main>
       </div>
       <nav aria-label={t('merchantArea')} className="fixed inset-x-0 bottom-0 z-30 border-t bg-card px-2 pt-1.5 pb-[calc(.375rem+env(safe-area-inset-bottom))] md:hidden">

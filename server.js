@@ -2,6 +2,10 @@ require('dotenv').config();
 const crypto = require('crypto');
 const express = require('express');
 const Stripe = require('stripe');
+const { securityHeaders, sameOriginOnly, jsonOnly } = require('./security/headers');
+const { rateLimit } = require('./security/limits');
+const { createAudit } = require('./security/audit');
+const { logError } = require('./security/log');
 
 const stripe = Stripe(process.env.STRIPE_SECRET_KEY);
 const app = express();
@@ -11,7 +15,14 @@ if (!LINK_SECRET) {
   console.error('Missing LINK_SECRET in .env — link signing will fail.');
 }
 
-app.use(express.json());
+const audit = createAudit({ secret: LINK_SECRET });
+
+app.disable('x-powered-by');
+app.set('query parser', 'simple'); // plain strings and lists only, never nested objects
+app.use(securityHeaders({ uiDir: process.env.UI_DIR, enforcePayCsp: process.env.CSP_PAY === 'enforce' }));
+app.use(sameOriginOnly({ audit }));
+app.use(jsonOnly);
+app.use(express.json({ limit: '10kb' }));
 // Apple Pay domain verification file (express.static hides dot-folders by default).
 app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow' }));
 // UI_DIR serves the new interface (web/out) ahead of the current one; unset keeps the current one.
@@ -23,13 +34,14 @@ if (process.env.UI_DIR) {
 }
 app.use(express.static('public'));
 
-// Only the signed-in owner may create links or touch Stripe settings.
+// Staff sign in; each protected route names the permission it needs.
 // Customers open and pay their signed links without signing in.
-const owner = require('./auth')({ password: process.env.OWNER_PASSWORD, secret: LINK_SECRET });
-app.get('/session', (req, res) => res.json({ owner: owner.isOwner(req) }));
-app.post('/login', owner.login);
-app.post('/logout', owner.logout);
-require('./dashboard')(app, { stripe, requireOwner: owner.requireOwner });
+const auth = require('./auth')({ env: process.env, audit });
+const limit = (name, perMinute, key) => rateLimit({ name, limit: perMinute, audit, ...(key ? { key } : {}) });
+app.get('/session', auth.status);
+app.post('/login', limit('login', 10), auth.login);
+app.post('/logout', auth.logout);
+require('./dashboard')(app, { stripe, requirePermission: auth.requirePermission, limit });
 
 function sign(amountFils, invoiceNumber) {
   return crypto
@@ -40,13 +52,18 @@ function sign(amountFils, invoiceNumber) {
 
 // Checks the signed link; returns { amountFils, invoiceNumber } or null.
 function verifyLink(amount, invoiceNumber, sig, amountIsFils) {
-  if (!/^\d{1,20}$/.test(String(invoiceNumber || ''))) return null;
+  // Lists and objects are refused, so no value can change meaning when converted to text.
+  const text = (v) => typeof v === 'string';
+  if (!LINK_SECRET || !text(invoiceNumber) || !text(sig) || !(text(amount) || typeof amount === 'number')) return null;
+  if (!/^\d{1,20}$/.test(invoiceNumber)) return null;
   const amountFils = amountIsFils
     ? Number(amount)
     : Math.round(parseFloat(amount) * 1000);
   if (!Number.isFinite(amountFils) || amountFils <= 0) return null;
-  if (!sig || sig !== sign(amountFils, invoiceNumber)) return null;
-  return { amountFils, invoiceNumber: String(invoiceNumber) };
+  const expected = Buffer.from(sign(amountFils, invoiceNumber));
+  const given = Buffer.from(sig);
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) return null;
+  return { amountFils, invoiceNumber };
 }
 
 // Every invoice is in Kuwaiti dinars. The currency is never taken from the browser.
@@ -143,15 +160,15 @@ async function receiptFor(pi) {
       const c = charge.payment_method_details && charge.payment_method_details.card;
       if (c) receipt.card = { brand: c.brand, last4: c.last4 };
     } catch (err) {
-      console.error('charge lookup failed:', err.message);
+      logError('charge lookup failed', err);
     }
   }
   return receipt;
 }
 
 // Merchant-side: turn a KWD amount into a signed link the customer can't tamper with.
-app.post('/generate-link', owner.requireOwner, (req, res) => {
-  const amountKwd = Number(req.body.amount);
+app.post('/generate-link', auth.requirePermission('links:create'), limit('generate-link', 30), (req, res) => {
+  const amountKwd = Number(req.body && req.body.amount);
   if (!Number.isFinite(amountKwd) || amountKwd <= 0) {
     return res.status(400).json({ error: 'مبلغ غير صالح' });
   }
@@ -162,11 +179,12 @@ app.post('/generate-link', owner.requireOwner, (req, res) => {
   }
   const invoiceNumber = Date.now().toString().slice(-8);
   const sig = sign(amountFils, invoiceNumber);
+  audit('invoice.link_created', { req, user: req.user.name, role: req.user.role, invoice: invoiceNumber, amountFils });
   res.json({ amountFils, invoiceNumber, sig });
 });
 
 // Customer page asks: is this invoice already paid?
-app.get('/invoice-status', async (req, res) => {
+app.get('/invoice-status', limit('invoice-status', 60), async (req, res) => {
   const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);
   if (!link) return res.status(400).json({ error: 'رابط غير صالح' });
   try {
@@ -174,14 +192,14 @@ app.get('/invoice-status', async (req, res) => {
     if (!pi) return res.json({ paid: false });
     res.json(await receiptFor(pi));
   } catch (err) {
-    console.error(err);
+    logError('invoice status failed', err);
     res.status(500).json({ error: 'تعذر التحقق من حالة الفاتورة' });
   }
 });
 
-app.post('/create-payment-intent', async (req, res) => {
+app.post('/create-payment-intent', limit('create-payment-intent', 15), async (req, res) => {
   try {
-    const { amount, invoiceNumber, sig } = req.body;
+    const { amount, invoiceNumber, sig } = req.body || {};
     const link = verifyLink(amount, invoiceNumber, sig, true);
     if (!link) {
       return res.status(400).json({ error: 'رابط غير صالح أو تم التلاعب به' });
@@ -198,7 +216,7 @@ app.post('/create-payment-intent', async (req, res) => {
 
     res.json({ clientSecret: result.clientSecret });
   } catch (err) {
-    console.error(err);
+    logError('payment start failed', err);
     res.status(500).json({ error: 'تعذر بدء الدفع، حاول بعد قليل' });
   }
 });
@@ -207,11 +225,14 @@ app.post('/create-payment-intent', async (req, res) => {
 // The server does it with its own key and reports only the status (never the key).
 const WALLET_HOST = process.env.RENDER_EXTERNAL_HOSTNAME || process.env.WALLET_HOST || '';
 
-async function ensureWalletDomain() {
+// Reading never changes anything; registering happens only with change = true.
+async function walletDomain(change) {
   if (!WALLET_HOST) return { error: 'no public host on this server' };
   const list = await stripe.paymentMethodDomains.list({ domain_name: WALLET_HOST, limit: 1 });
   let d = list.data[0];
-  if (!d) {
+  if (!change) {
+    if (!d) return { domain: WALLET_HOST, registered: false };
+  } else if (!d) {
     d = await stripe.paymentMethodDomains.create({ domain_name: WALLET_HOST, enabled: true });
   } else {
     if (!d.enabled) d = await stripe.paymentMethodDomains.update(d.id, { enabled: true });
@@ -226,13 +247,25 @@ async function ensureWalletDomain() {
   };
 }
 
-app.get('/wallet-status', owner.requireOwner, async (req, res) => {
+const walletRoute = (change) => async (req, res) => {
   try {
-    res.json(await ensureWalletDomain());
+    const result = await walletDomain(change);
+    if (change) audit('wallet.domain_registered', { req, user: req.user.name, role: req.user.role });
+    res.json(result);
   } catch (err) {
-    console.error('wallet domain:', err.message);
-    res.status(500).json({ error: err.message });
+    logError('wallet domain failed', err);
+    res.status(500).json({ error: 'تعذر الوصول إلى إعدادات المحافظ' });
   }
+};
+app.get('/wallet-status', auth.requirePermission('wallet:manage'), walletRoute(false));
+app.post('/wallet-status', auth.requirePermission('wallet:manage'), walletRoute(true));
+
+// Errors answer with a short message: no stack traces and no internal details.
+app.use((err, req, res, next) => {
+  const status = err.type === 'entity.too.large' ? 413 : err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) logError('request failed', err);
+  if (res.headersSent) return next(err);
+  res.status(status).json({ error: status === 500 ? 'حدث خطأ' : 'طلب غير صالح' });
 });
 
 const port = process.env.PORT || 3000;

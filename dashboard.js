@@ -20,34 +20,37 @@ function row(p) {
   };
 }
 
-module.exports = function dashboardRoutes(app, { stripe, requireOwner, now = Date.now }) {
+const { logError } = require('./security/log');
+
+module.exports = function dashboardRoutes(app, { stripe, requirePermission, limit, now = Date.now }) {
+  const guard = (permission) => [requirePermission(permission), limit(`api:${permission}`, 60)];
   const noStore = (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); };
 
-  app.get('/api/balance', requireOwner, noStore, async (req, res) => {
+  app.get('/api/balance', guard('balance:read'), noStore, async (req, res) => {
     try {
       const balance = await stripe.balance.retrieve();
       const money = (list) => (list || []).map(({ amount, currency }) => ({ amount, currency }));
       res.json({ livemode: balance.livemode, available: money(balance.available), pending: money(balance.pending) });
     } catch (err) {
-      console.error('balance:', err.message);
+      logError('balance failed', err);
       res.status(502).json({ error: 'balance_unavailable' });
     }
   });
 
   // Deposits: Stripe's transfers to the bank. No bank account details are returned.
-  app.get('/api/payouts', requireOwner, noStore, async (req, res) => {
+  app.get('/api/payouts', guard('payouts:read'), noStore, async (req, res) => {
     try {
       const page = await stripe.payouts.list({ limit: 50 });
       res.json({
         payouts: page.data.map((p) => ({ id: p.id, amount: p.amount, currency: p.currency, status: p.status, created: p.created * 1000, arrival: p.arrival_date * 1000 })),
       });
     } catch (err) {
-      console.error('payouts:', err.message);
+      logError('payouts failed', err);
       res.status(502).json({ error: 'payouts_unavailable' });
     }
   });
 
-  app.get('/api/payments', requireOwner, noStore, async (req, res) => {
+  app.get('/api/payments', guard('payments:read'), noStore, async (req, res) => {
     const days = Number(req.query.days || 30);
     if (!PERIODS.includes(days)) return res.status(400).json({ error: 'bad_period' });
     try {
@@ -69,7 +72,7 @@ module.exports = function dashboardRoutes(app, { stripe, requireOwner, now = Dat
       }
       res.json({ days, truncated, payments });
     } catch (err) {
-      console.error('payments:', err.message);
+      logError('payments failed', err);
       res.status(502).json({ error: 'payments_unavailable' });
     }
   });
