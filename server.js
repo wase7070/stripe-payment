@@ -16,7 +16,11 @@ app.use(express.json());
 app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow' }));
 // UI_DIR serves the new interface (web/out) ahead of the current one; unset keeps the current one.
 // public/ still provides icons, the manifest and anything the new build does not replace.
-if (process.env.UI_DIR) app.use(express.static(process.env.UI_DIR));
+// The customer's pay page is never taken from the new build: it stays public/pay.html.
+if (process.env.UI_DIR) {
+  const newUi = express.static(process.env.UI_DIR);
+  app.use((req, res, next) => (/^\/+pay([./]|%2e|$)/i.test(req.path) ? next() : newUi(req, res, next)));
+}
 app.use(express.static('public'));
 
 // Only the signed-in owner may create links or touch Stripe settings.

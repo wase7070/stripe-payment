@@ -1,6 +1,6 @@
 'use client';
 import { Copy, ExternalLink, Loader2, Mail, MessageCircle, MessageSquare, QrCode, Send } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Alert, Card, Input, Label } from '@/components/ui/primitives';
@@ -28,6 +28,15 @@ export function NewInvoice({ onSignedOut }: { onSignedOut: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const message = link ? t('messageBody', { inv: link.invoice, amount: link.amount, url: link.url }) : '';
   const chosen = CHANNELS.find((c) => c.id === channel)!;
+  const result = useRef<HTMLDivElement>(null);
+
+  // On a phone the result appears below the screen: bring it into view, with its send button.
+  useEffect(() => {
+    if (!link) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // closes the phone keyboard
+    result.current?.focus({ preventScroll: true });
+    result.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [link]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -104,18 +113,22 @@ export function NewInvoice({ onSignedOut }: { onSignedOut: () => void }) {
       </form>
 
       {link && (
-        <Card className="animate-in fade-in slide-in-from-bottom-2 space-y-4 p-6 duration-300">
-          <Alert tone="success">{t('linkReady')}</Alert>
-          <div>
-            <h2 className="mb-1.5 text-sm font-bold">{t('message')}</h2>
-            <p dir="auto" className="rounded-2xl border bg-muted p-3.5 text-sm leading-7 break-words whitespace-pre-wrap">{message}</p>
-          </div>
-          <Button size="lg" className="w-full" onClick={send}><Send aria-hidden="true" className="rtl:-scale-x-100" />{t(chosen.action)}</Button>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button variant="outline" onClick={copy}><Copy aria-hidden="true" />{t('copy')}</Button>
-            <Button variant="outline" onClick={() => window.open(link.url, '_blank', 'noopener')}><ExternalLink aria-hidden="true" />{t('openInvoice')}</Button>
-          </div>
-        </Card>
+        // Extra room below lets the page scroll the result right under the header.
+        <div ref={result} tabIndex={-1} className="min-h-[70dvh] scroll-mt-28 outline-none">
+          <Card className="animate-in fade-in slide-in-from-bottom-2 space-y-4 p-6 duration-300">
+            <Alert tone="success">{t('linkReady')}</Alert>
+            {/* The actions come first so they are visible without scrolling past the message. */}
+            <Button size="lg" className="w-full" onClick={send}><Send aria-hidden="true" className="rtl:-scale-x-100" />{t(chosen.action)}</Button>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="outline" onClick={copy}><Copy aria-hidden="true" />{t('copy')}</Button>
+              <Button variant="outline" onClick={() => window.open(link.url, '_blank', 'noopener')}><ExternalLink aria-hidden="true" />{t('openInvoice')}</Button>
+            </div>
+            <div>
+              <h2 className="mb-1.5 text-sm font-bold">{t('message')}</h2>
+              <p dir="auto" className="rounded-2xl border bg-muted p-3.5 text-sm leading-7 break-words whitespace-pre-wrap">{message}</p>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );
