@@ -41,7 +41,12 @@ function policy({ scripts, stripe }) {
 }
 
 const API = /^\/(api|login|logout|session|generate-link|invoice-status|create-payment-intent|wallet-status)(\/|$)/i;
-const PAY = /^\/+pay([./]|%2e|$)/i;
+// The address is decoded first, exactly as the file server will read it.
+function isPayPath(requestPath) {
+  let decoded;
+  try { decoded = decodeURIComponent(requestPath); } catch { return true; } // unreadable: never the new build
+  return /^\/+pay([./]|$)/i.test(path.posix.normalize(decoded.replace(/\\/g, '/')));
+}
 
 function securityHeaders({ publicDir = 'public', uiDir, enforcePayCsp = false }) {
   const owner = inlineScriptHashes([path.join(uiDir || publicDir, 'index.html')]);
@@ -66,7 +71,7 @@ function securityHeaders({ publicDir = 'public', uiDir, enforcePayCsp = false })
       res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    } else if (PAY.test(req.path)) {
+    } else if (isPayPath(req.path)) {
       // The customer's page only reports violations until it has been tried with real wallets.
       res.setHeader(enforcePayCsp ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only', payCsp);
       if (!enforcePayCsp) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
@@ -108,4 +113,4 @@ function jsonOnly(req, res, next) {
   next();
 }
 
-module.exports = { securityHeaders, sameOriginOnly, jsonOnly, inlineScriptHashes, policy };
+module.exports = { securityHeaders, sameOriginOnly, jsonOnly, inlineScriptHashes, policy, isPayPath };

@@ -84,7 +84,9 @@ const TEXT = {
   period: ['الفترة', 'Period'],
   days: ['{n} يوم', '{n} days'],
   collected: ['المحصّل', 'Collected'],
-  collectedHint: ['مجموع المستلم بعد خصم المسترد', 'Received, minus refunds'],
+  collectedHint: ['المستلم بعد خصم المسترد، دون المعترض عليه', 'Received minus refunds, excluding disputed'],
+  errAmountMin: ['المبلغ أقل من الحد الأدنى ({n} د.ك)', 'The amount is below the minimum ({n} KWD)'],
+  errAmountMax: ['المبلغ أكبر من الحد الأعلى ({n} د.ك)', 'The amount is above the maximum ({n} KWD)'],
   paidCount: ['عمليات ناجحة', 'Successful payments'],
   unfinishedCount: ['غير مدفوعة', 'Unpaid'],
   refundedTotal: ['المسترد', 'Refunded'],
@@ -174,6 +176,8 @@ export function serverMessage(message: string | undefined, t: T): string {
   if (!message) return t('errGeneric');
   const key = SERVER_KEYS.find((k) => TEXT[k][0] === message);
   if (key) return t(key);
+  const limit = /^المبلغ (أقل من الحد الأدنى|أكبر من الحد الأعلى) \(([\d.]+) د\.ك\)$/.exec(message);
+  if (limit) return t(limit[1].startsWith('أقل') ? 'errAmountMin' : 'errAmountMax', { n: limit[2] });
   return message === 'مبلغ غير صالح' ? t('errAmount') : t('errGeneric');
 }
 

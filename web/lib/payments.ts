@@ -36,7 +36,8 @@ export const stateKey = (s: State) => `st_${s}` as Key;
 // Totals are always for one currency: amounts in different currencies are never added together.
 export function summarise(payments: Payment[], currency: string) {
   const rows = payments.filter((p) => p.currency === currency);
-  const paid = rows.filter((p) => p.status === 'succeeded');
+  // Money under dispute is not counted as collected.
+  const paid = rows.filter((p) => p.status === 'succeeded' && !p.disputed);
   return {
     collected: paid.reduce((sum, p) => sum + p.received - p.refunded, 0),
     refunded: paid.reduce((sum, p) => sum + p.refunded, 0),
@@ -54,7 +55,7 @@ const dayKey = (ms: number) => {
 export function daily(payments: Payment[], currency: string, days: number, now = Date.now()) {
   const totals = new Map<string, number>();
   for (const p of payments) {
-    if (p.currency !== currency || p.status !== 'succeeded') continue;
+    if (p.currency !== currency || p.status !== 'succeeded' || p.disputed) continue;
     totals.set(dayKey(p.created), (totals.get(dayKey(p.created)) || 0) + p.received - p.refunded);
   }
   const today = new Date(now);

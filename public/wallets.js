@@ -131,10 +131,7 @@
           body: JSON.stringify({ amount: AMOUNT_FILS, invoiceNumber: INVOICE_NUMBER, sig: SIG, currency: CURRENCY }),
         });
         const data = await res.json();
-        if (data.paid) {
-          const s = await fetchStatus();
-          if (s.paid) { closeSheet('success'); rememberPaid(s); showPaid(s); return; }
-        }
+        if (data.paid && (await showIfPaid())) { closeSheet('success'); return; }
         if (data.error) throw new Error(data.error);
 
         let { error, paymentIntent } = await stripe.confirmCardPayment(
@@ -150,6 +147,7 @@
           if (next.error) throw new Error(next.error.message);
           paymentIntent = next.paymentIntent;
         }
+        if (paymentIntent.status === 'processing') { showClosed({ processing: true }); return; }
         if (paymentIntent.status !== 'succeeded') throw new Error('لم تكتمل عملية الدفع، حاول مرة أخرى');
 
         let receipt = { paid: true, amountFils: paymentIntent.amount, paymentId: paymentIntent.id, paidAt: Date.now() };

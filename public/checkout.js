@@ -55,9 +55,26 @@ async function fetchStatus() {
   return res.json();
 }
 
+const CLOSED_TEXT = {
+  refunded: 'استُرد مبلغ هذه الفاتورة. للاستفسار تواصل مع كيال الكويت',
+  partially_refunded: 'استُرد جزء من مبلغ هذه الفاتورة. للاستفسار تواصل مع كيال الكويت',
+  disputed: 'يوجد اعتراض على دفعة هذه الفاتورة. للاستفسار تواصل مع كيال الكويت',
+};
+const PROCESSING_TEXT = 'الدفع قيد المعالجة. لا تُعد المحاولة، وحدّث الصفحة بعد قليل';
+
+// A refunded, disputed or still-processing invoice: no card form and no "paid" receipt.
+function showClosed(status) {
+  if (!status.closed && !status.processing) return false;
+  try { localStorage.removeItem(LOCAL_KEY); } catch (e) {}
+  $('invalid-view').querySelector('p').textContent = status.processing ? PROCESSING_TEXT : (CLOSED_TEXT[status.state] || 'هذه الفاتورة مغلقة');
+  show('invalid-view');
+  return true;
+}
+
 async function showIfPaid() {
   try {
     const s = await fetchStatus();
+    if (showClosed(s)) return true;
     if (!s.paid) return false;
     rememberPaid(s);
     showPaid(s);
@@ -102,6 +119,7 @@ async function init() {
       show('invalid-view');
       return;
     }
+    if (showClosed(status)) return;
     if (status.paid) { rememberPaid(status); showPaid(status); return; }
   } catch (e) {
     // Server unreachable: fall back to what this device already knows.
@@ -129,7 +147,7 @@ $('payment-form').addEventListener('submit', async (e) => {
       body: JSON.stringify({ amount: AMOUNT_FILS, invoiceNumber: INVOICE_NUMBER, sig: SIG, currency: CURRENCY }),
     });
     const data = await res.json();
-    if (data.paid) { const s = await fetchStatus(); if (s.paid) { rememberPaid(s); showPaid(s); return; } }
+    if (data.paid && (await showIfPaid())) return;
     if (data.error) throw new Error(data.error);
 
     const { error, paymentIntent } = await stripe.confirmCardPayment(data.clientSecret, {
@@ -149,6 +167,8 @@ $('payment-form').addEventListener('submit', async (e) => {
       showPaid(receipt);
       return;
     }
+    // Still processing is not a failure, and paying again must not be offered.
+    if (paymentIntent && paymentIntent.status === 'processing') { showClosed({ processing: true }); return; }
     throw new Error('لم تكتمل عملية الدفع، حاول مرة أخرى');
   } catch (err) {
     // The invoice may have been paid meanwhile (another tab or device).

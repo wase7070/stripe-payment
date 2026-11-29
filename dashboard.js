@@ -70,6 +70,11 @@ module.exports = function dashboardRoutes(app, { stripe, requirePermission, limi
         if (payments.length >= MAX_PAYMENTS) { truncated = true; break; }
         startingAfter = page.data[page.data.length - 1].id;
       }
+      if (payments.some((p) => p.disputed)) {
+        const won = new Set((await stripe.disputes.list({ limit: 100 })).data
+          .filter((d) => d.status === 'won' || d.status === 'warning_closed').map((d) => d.payment_intent));
+        for (const p of payments) if (won.has(p.id)) p.disputed = false;
+      }
       res.json({ days, truncated, payments });
     } catch (err) {
       logError('payments failed', err);

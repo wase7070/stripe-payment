@@ -2,7 +2,7 @@ require('dotenv').config();
 const crypto = require('crypto');
 const express = require('express');
 const Stripe = require('stripe');
-const { securityHeaders, sameOriginOnly, jsonOnly } = require('./security/headers');
+const { securityHeaders, sameOriginOnly, jsonOnly, isPayPath } = require('./security/headers');
 const { rateLimit } = require('./security/limits');
 const { createAudit } = require('./security/audit');
 const { logError } = require('./security/log');
@@ -30,7 +30,7 @@ app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow'
 // The customer's pay page is never taken from the new build: it stays public/pay.html.
 if (process.env.UI_DIR) {
   const newUi = express.static(process.env.UI_DIR);
-  app.use((req, res, next) => (/^\/+pay([./]|%2e|$)/i.test(req.path) ? next() : newUi(req, res, next)));
+  app.use((req, res, next) => (isPayPath(req.path) ? next() : newUi(req, res, next)));
 }
 app.use(express.static('public'));
 
@@ -145,26 +145,51 @@ function intentOnce(link) {
   return pending.get(key);
 }
 
-async function receiptFor(pi) {
-  const receipt = {
+// A dispute that ended in the merchant's favour no longer counts against the payment.
+const DISPUTE_CLEARED = ['won', 'warning_closed'];
+
+// A succeeded payment can later be refunded or disputed. If that cannot be checked,
+// the error goes up: an unverified payment is never shown as paid.
+async function settlement(pi) {
+  const charge = pi.latest_charge ? await stripe.charges.retrieve(pi.latest_charge) : null;
+  let state = 'paid';
+  const refundedFils = (charge && charge.amount_refunded) || 0;
+  if (refundedFils > 0) state = refundedFils >= pi.amount_received ? 'refunded' : 'partially_refunded';
+  if (charge && charge.disputed) {
+    const disputes = (await stripe.disputes.list({ payment_intent: pi.id, limit: 100 })).data;
+    if (!disputes.length || disputes.some((d) => !DISPUTE_CLEARED.includes(d.status))) state = 'disputed';
+  }
+  return { pi, charge, state, refundedFils };
+}
+
+// With more than one successful payment (for example a duplicate that was refunded), one that still stands wins.
+async function standingPayment(payments) {
+  let first = null;
+  for (const pi of payments) {
+    const result = await settlement(pi);
+    if (result.state === 'paid') return result;
+    first = first || result;
+  }
+  return first;
+}
+
+function receiptFor({ pi, charge }) {
+  const card = charge && charge.payment_method_details && charge.payment_method_details.card;
+  return {
     paid: true,
     amountFils: pi.amount_received,
     paymentId: pi.id,
-    paidAt: pi.created * 1000,
-    card: null,
+    paidAt: (charge && charge.created ? charge.created : pi.created) * 1000,
+    card: card ? { brand: card.brand, last4: card.last4 } : null,
   };
-  if (pi.latest_charge) {
-    try {
-      const charge = await stripe.charges.retrieve(pi.latest_charge);
-      receipt.paidAt = charge.created * 1000;
-      const c = charge.payment_method_details && charge.payment_method_details.card;
-      if (c) receipt.card = { brand: c.brand, last4: c.last4 };
-    } catch (err) {
-      logError('charge lookup failed', err);
-    }
-  }
-  return receipt;
 }
+
+// Amount limits in fils. Stripe refuses charges worth less than 2.00 AED (about 0.170 KWD);
+// 0.200 leaves room for the exchange rate. Both limits can be changed in the environment.
+const fils = (value, fallback) => (Number(value) > 0 ? Math.round(Number(value) * 1000) : fallback);
+const MIN_FILS = fils(process.env.INVOICE_MIN_KWD, 200);
+const MAX_FILS = fils(process.env.INVOICE_MAX_KWD, 99999990);
+const kwd = (value) => (value / 1000).toFixed(3);
 
 // Merchant-side: turn a KWD amount into a signed link the customer can't tamper with.
 app.post('/generate-link', auth.requirePermission('links:create'), limit('generate-link', 30), (req, res) => {
@@ -173,11 +198,14 @@ app.post('/generate-link', auth.requirePermission('links:create'), limit('genera
     return res.status(400).json({ error: 'مبلغ غير صالح' });
   }
   const amountFils = Math.round(amountKwd * 1000);
+  if (amountFils > MAX_FILS) return res.status(400).json({ error: `المبلغ أكبر من الحد الأعلى (${kwd(MAX_FILS)} د.ك)` });
   // Stripe charges KWD only in steps of 10 fils. Refuse here, never round the owner's amount.
   if (Math.abs(amountKwd * 1000 - amountFils) > 1e-6 || amountFils % 10 !== 0 || amountFils === 0) {
     return res.status(400).json({ error: 'المبلغ غير مقبول للدفع: الخانة الثالثة بعد الفاصلة يجب أن تكون صفراً (مثل 1.230)' });
   }
-  const invoiceNumber = Date.now().toString().slice(-8);
+  if (amountFils < MIN_FILS) return res.status(400).json({ error: `المبلغ أقل من الحد الأدنى (${kwd(MIN_FILS)} د.ك)` });
+  // 12 random digits: not tied to the clock, so a new invoice does not repeat an old number in practice.
+  const invoiceNumber = String(crypto.randomInt(1e11, 1e12));
   const sig = sign(amountFils, invoiceNumber);
   audit('invoice.link_created', { req, user: req.user.name, role: req.user.role, invoice: invoiceNumber, amountFils });
   res.json({ amountFils, invoiceNumber, sig });
@@ -188,9 +216,15 @@ app.get('/invoice-status', limit('invoice-status', 60), async (req, res) => {
   const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);
   if (!link) return res.status(400).json({ error: 'رابط غير صالح' });
   try {
-    const { paid: pi } = await lookupInvoice(link);
-    if (!pi) return res.json({ paid: false });
-    res.json(await receiptFor(pi));
+    const { paid, intents } = await lookupInvoice(link);
+    if (!paid) {
+      const processing = intents.some((p) => p.currency === CURRENCY && p.amount === link.amountFils && p.status === 'processing');
+      return res.json(processing ? { paid: false, processing: true } : { paid: false });
+    }
+    const result = await standingPayment(intents.filter((p) => paysInvoice(p, link)));
+    // Refunded or disputed: not "paid", and closed, so the page offers no new payment.
+    if (result.state !== 'paid') return res.json({ paid: false, closed: true, state: result.state, refundedFils: result.refundedFils });
+    res.json(receiptFor(result));
   } catch (err) {
     logError('invoice status failed', err);
     res.status(500).json({ error: 'تعذر التحقق من حالة الفاتورة' });
@@ -217,6 +251,8 @@ app.post('/create-payment-intent', limit('create-payment-intent', 15), async (re
     res.json({ clientSecret: result.clientSecret });
   } catch (err) {
     logError('payment start failed', err);
+    // Links made before the limit existed can still be below Stripe's minimum.
+    if (err.code === 'amount_too_small') return res.status(400).json({ error: 'المبلغ أقل من الحد الأدنى للدفع. اطلب رابطاً جديداً' });
     res.status(500).json({ error: 'تعذر بدء الدفع، حاول بعد قليل' });
   }
 });
