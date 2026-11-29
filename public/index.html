@@ -56,6 +56,7 @@
     .wa-btn { background: #25d366; box-shadow: none; }
     .open-btn { background: #fff; color: var(--navy); border: 1.5px solid var(--line); box-shadow: none; }
     #copied { color: var(--green); font-size: 13px; text-align: center; min-height: 18px; margin-top: 8px; }
+    #login-error { color: #c62828; font-size: 14px; text-align: center; min-height: 18px; margin-top: 10px; }
     [hidden] { display: none !important; }
   </style>
 </head>
@@ -66,7 +67,17 @@
       <div><div class="brand-name">كيال الكويت</div><div class="brand-sub">إنشاء فاتورة دفع</div></div>
     </header>
 
-    <main class="card">
+    <main class="card" id="login-card" hidden>
+      <h1>دخول صاحب العمل</h1>
+      <form id="login-form">
+        <label for="password">كلمة المرور</label>
+        <input type="password" id="password" autocomplete="current-password" required />
+        <button id="login" type="submit">دخول</button>
+        <div id="login-error" role="alert"></div>
+      </form>
+    </main>
+
+    <main class="card" id="invoice-card" hidden>
       <h1>حدد مبلغ الفاتورة للعميل</h1>
       <label for="amount">المبلغ</label>
       <div class="amount-input">
@@ -85,12 +96,51 @@
         <button class="open-btn" id="open">فتح صفحة الفاتورة</button>
         <div id="copied"></div>
       </div>
+      <button class="open-btn" id="logout">تسجيل الخروج</button>
     </main>
   </div>
 
   <script>
     const $ = (id) => document.getElementById(id);
     let lastUrl = '';
+
+    function showOwner(isOwner) {
+      $('login-card').hidden = isOwner;
+      $('invoice-card').hidden = !isOwner;
+    }
+
+    fetch('/session').then((r) => r.json()).then((s) => showOwner(Boolean(s.owner))).catch(() => showOwner(false));
+
+    $('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('login').disabled = true;
+      $('login-error').textContent = '';
+      try {
+        const res = await fetch('/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: $('password').value }),
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        $('password').value = '';
+        showOwner(true);
+      } catch (err) {
+        $('login-error').textContent = err.message;
+      } finally {
+        $('login').disabled = false;
+      }
+    });
+
+    $('logout').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/logout', { method: 'POST' });
+        if (!res.ok) throw new Error('logout failed');
+      } catch (e) { alert('تعذر تسجيل الخروج، حاول مرة أخرى'); return; }
+      lastUrl = '';
+      $('link-box').textContent = '';
+      $('result').hidden = true;
+      showOwner(false);
+    });
 
     $('generate').addEventListener('click', async () => {
       const amount = parseFloat($('amount').value);
@@ -101,6 +151,7 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount }),
         });
         const data = await res.json();
+        if (data.login) { showOwner(false); return; }
         if (data.error) throw new Error(data.error);
 
         const url = new URL('pay.html', location.href);

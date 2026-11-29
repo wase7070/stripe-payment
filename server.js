@@ -16,6 +16,13 @@ app.use(express.json());
 app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow' }));
 app.use(express.static('public'));
 
+// Only the signed-in owner may create links or touch Stripe settings.
+// Customers open and pay their signed links without signing in.
+const owner = require('./auth')({ password: process.env.OWNER_PASSWORD, secret: LINK_SECRET });
+app.get('/session', (req, res) => res.json({ owner: owner.isOwner(req) }));
+app.post('/login', owner.login);
+app.post('/logout', owner.logout);
+
 function sign(amountFils, invoiceNumber) {
   return crypto
     .createHmac('sha256', LINK_SECRET)
@@ -34,19 +41,32 @@ function verifyLink(amount, invoiceNumber, sig, amountIsFils) {
   return { amountFils, invoiceNumber: String(invoiceNumber) };
 }
 
-// Stripe is the record of what was paid: look for a succeeded payment for this invoice.
-async function findPaidIntent(invoiceNumber) {
-  const recent = await stripe.paymentIntents.list({ limit: 100 });
-  let pi = recent.data.find(
-    (p) => p.status === 'succeeded' && p.metadata && p.metadata.invoiceNumber === invoiceNumber
+// Every invoice is in Kuwaiti dinars. The currency is never taken from the browser.
+const CURRENCY = 'kwd';
+
+// True only if this payment really settled this invoice: right number, currency and full amount.
+function paysInvoice(p, { amountFils, invoiceNumber }) {
+  return (
+    p.status === 'succeeded' &&
+    p.currency === CURRENCY &&
+    p.amount_received === amountFils &&
+    Boolean(p.metadata) &&
+    p.metadata.invoiceNumber === invoiceNumber
   );
+}
+
+// Stripe is the record of what was paid: look for a succeeded payment for this invoice.
+async function findPaidIntent(link) {
+  const { invoiceNumber } = link;
+  const recent = await stripe.paymentIntents.list({ limit: 100 });
+  let pi = recent.data.find((p) => paysInvoice(p, link));
   if (!pi) {
     try {
       const found = await stripe.paymentIntents.search({
         query: `metadata['invoiceNumber']:'${invoiceNumber}' AND status:'succeeded'`,
-        limit: 1,
+        limit: 100,
       });
-      pi = found.data[0];
+      pi = found.data.find((p) => paysInvoice(p, link));
     } catch (err) {
       console.error('search failed:', err.message);
     }
@@ -57,7 +77,7 @@ async function findPaidIntent(invoiceNumber) {
 async function receiptFor(pi) {
   const receipt = {
     paid: true,
-    amountFils: pi.amount_received || pi.amount,
+    amountFils: pi.amount_received,
     paymentId: pi.id,
     paidAt: pi.created * 1000,
     card: null,
@@ -76,7 +96,7 @@ async function receiptFor(pi) {
 }
 
 // Merchant-side: turn a KWD amount into a signed link the customer can't tamper with.
-app.post('/generate-link', (req, res) => {
+app.post('/generate-link', owner.requireOwner, (req, res) => {
   const amountKwd = Number(req.body.amount);
   if (!Number.isFinite(amountKwd) || amountKwd <= 0) {
     return res.status(400).json({ error: 'مبلغ غير صالح' });
@@ -92,7 +112,7 @@ app.get('/invoice-status', async (req, res) => {
   const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);
   if (!link) return res.status(400).json({ error: 'رابط غير صالح' });
   try {
-    const pi = await findPaidIntent(link.invoiceNumber);
+    const pi = await findPaidIntent(link);
     if (!pi) return res.json({ paid: false });
     res.json(await receiptFor(pi));
   } catch (err) {
@@ -103,21 +123,21 @@ app.get('/invoice-status', async (req, res) => {
 
 app.post('/create-payment-intent', async (req, res) => {
   try {
-    const { amount, invoiceNumber, sig, currency } = req.body;
+    const { amount, invoiceNumber, sig } = req.body;
     const link = verifyLink(amount, invoiceNumber, sig, true);
     if (!link) {
       return res.status(400).json({ error: 'رابط غير صالح أو تم التلاعب به' });
     }
 
     // Never charge the same invoice twice.
-    const already = await findPaidIntent(link.invoiceNumber);
+    const already = await findPaidIntent(link);
     if (already) {
       return res.status(409).json({ error: 'هذه الفاتورة مدفوعة بالفعل', paid: true });
     }
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: link.amountFils,
-      currency: currency || 'kwd',
+      currency: CURRENCY,
       description: `فاتورة كيال رقم ${link.invoiceNumber}`,
       metadata: { invoiceNumber: link.invoiceNumber },
       automatic_payment_methods: { enabled: true },
@@ -153,7 +173,7 @@ async function ensureWalletDomain() {
   };
 }
 
-app.get('/wallet-status', async (req, res) => {
+app.get('/wallet-status', owner.requireOwner, async (req, res) => {
   try {
     res.json(await ensureWalletDomain());
   } catch (err) {
