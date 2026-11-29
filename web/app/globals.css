@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens: every colour in the app comes from here, in both themes. */
+:root {
+  --radius: 0.9rem;
+  --background: #f7f5ef;
+  --foreground: #14120d;
+  --card: #fffefb;
+  --popover: #fffefb;
+  --primary: #805f0c;          /* gold that stays readable as text on ivory */
+  --primary-foreground: #fffdf6;
+  --muted: #efebe0;
+  --muted-foreground: #615b4c;
+  --accent: #f5ebcf;
+  --accent-foreground: #5f4606;
+  --gold: #b8912f;
+  --border: #e7e1d0;
+  --input: #d6cdb4;
+  --ring: #8a6a17;
+  --success: #066b3f;
+  --success-soft: #e2f3e8;
+  --warning: #8c4b08;
+  --warning-soft: #fcecd2;
+  --destructive: #ad2118;
+  --destructive-soft: #fbe9e6;
+  --chart: #9a7518;
+}
+
+.dark {
+  --background: #08080a;
+  --foreground: #f5f1e6;
+  --card: #121214;
+  --popover: #18181b;
+  --primary: #e5c56d;
+  --primary-foreground: #14100a;
+  --muted: #1c1b1e;
+  --muted-foreground: #aaa393;
+  --accent: #2a2312;
+  --accent-foreground: #f1d98f;
+  --gold: #d4af37;
+  --border: #2a2823;
+  --input: #3d382a;
+  --ring: #e5c56d;
+  --success: #6fdca4;
+  --success-soft: #0f2a1d;
+  --warning: #f2b862;
+  --warning-soft: #33240c;
+  --destructive: #ff9a8f;
+  --destructive-soft: #361614;
+  --chart: #e5c56d;
+}
+
+@theme inline {
+  --font-sans: "Tajawal", "Segoe UI", system-ui, -apple-system, Tahoma, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-popover: var(--popover);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-gold: var(--gold);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-chart: var(--chart);
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  button, [role="button"], select { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+}
+
+/* Black card with a gold light in the corner and a fine gold edge. */
+.hero {
+  background:
+    radial-gradient(110% 130% at 100% 0%, rgb(212 175 55 / .30), transparent 52%),
+    radial-gradient(90% 120% at 0% 100%, rgb(212 175 55 / .10), transparent 60%),
+    linear-gradient(135deg, #1b1914 0%, #0c0c0d 55%, #050506 100%);
+  box-shadow: inset 0 0 0 1px rgb(229 197 109 / .28), 0 18px 40px -22px rgb(0 0 0 / .75);
+}
+
+/* Brushed gold for the main actions. Near-black text keeps it easy to read. */
+.btn-gold {
+  background: linear-gradient(135deg, #f6df97 0%, #d8b24a 48%, #bd942f 100%);
+  color: #171208;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 10px 22px -12px rgb(189 148 47 / .8);
+}
+.btn-gold:hover { filter: brightness(1.06); }
+
+.gold-text {
+  background: linear-gradient(135deg, #fbeab0 0%, #e0bd5c 55%, #c39a34 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.gold-text * { color: inherit; }
+
+.gold-rule { height: 1px; background: linear-gradient(90deg, transparent, rgb(212 175 55 / .65), transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

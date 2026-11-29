@@ -14,6 +14,9 @@ if (!LINK_SECRET) {
 app.use(express.json());
 // Apple Pay domain verification file (express.static hides dot-folders by default).
 app.use('/.well-known', express.static('public/.well-known', { dotfiles: 'allow' }));
+// UI_DIR serves the new interface (web/out) ahead of the current one; unset keeps the current one.
+// public/ still provides icons, the manifest and anything the new build does not replace.
+if (process.env.UI_DIR) app.use(express.static(process.env.UI_DIR));
 app.use(express.static('public'));
 
 // Only the signed-in owner may create links or touch Stripe settings.
@@ -22,6 +25,7 @@ const owner = require('./auth')({ password: process.env.OWNER_PASSWORD, secret: 
 app.get('/session', (req, res) => res.json({ owner: owner.isOwner(req) }));
 app.post('/login', owner.login);
 app.post('/logout', owner.logout);
+require('./dashboard')(app, { stripe, requireOwner: owner.requireOwner });
 
 function sign(amountFils, invoiceNumber) {
   return crypto
