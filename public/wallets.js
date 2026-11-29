@@ -157,6 +157,8 @@
         rememberPaid(receipt);
         showPaid(receipt);
       } catch (err) {
+        // The invoice may have been paid meanwhile (another tab or device).
+        if (await showIfPaid()) { if (!sheetClosed) closeSheet('success'); return; }
         if (!sheetClosed) closeSheet('fail');
         msg.textContent = err.message;
       }

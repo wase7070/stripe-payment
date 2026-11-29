@@ -55,6 +55,16 @@ async function fetchStatus() {
   return res.json();
 }
 
+async function showIfPaid() {
+  try {
+    const s = await fetchStatus();
+    if (!s.paid) return false;
+    rememberPaid(s);
+    showPaid(s);
+    return true;
+  } catch (_) { return false; }
+}
+
 let stripe, card;
 function mountCard() {
   stripe = Stripe(PUBLISHABLE_KEY, { locale: 'ar' });
@@ -82,7 +92,16 @@ async function init() {
 
   try {
     const status = await fetchStatus();
-    if (status.error) { show('invalid-view'); return; }
+    if (status.error) {
+      // Only "رابط غير صالح" means a bad link; otherwise the check itself failed.
+      if (status.error !== 'رابط غير صالح') {
+        const saved = recallPaid();
+        if (saved) { showPaid(saved); return; }
+        $('invalid-view').querySelector('p').textContent = 'تعذر التحقق من الفاتورة، حدّث الصفحة بعد قليل';
+      }
+      show('invalid-view');
+      return;
+    }
     if (status.paid) { rememberPaid(status); showPaid(status); return; }
   } catch (e) {
     // Server unreachable: fall back to what this device already knows.
@@ -132,6 +151,8 @@ $('payment-form').addEventListener('submit', async (e) => {
     }
     throw new Error('لم تكتمل عملية الدفع، حاول مرة أخرى');
   } catch (err) {
+    // The invoice may have been paid meanwhile (another tab or device).
+    if (await showIfPaid()) return;
     msg.textContent = err.message;
     btn.disabled = false;
     btn.textContent = label;

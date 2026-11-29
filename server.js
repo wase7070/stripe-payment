@@ -55,23 +55,69 @@ function paysInvoice(p, { amountFils, invoiceNumber }) {
   );
 }
 
-// Stripe is the record of what was paid: look for a succeeded payment for this invoice.
-async function findPaidIntent(link) {
+// Stripe is the record of what was paid: collect this invoice's payments and the one that settled it.
+// A failed lookup throws. "Could not check" must never be read as "not paid".
+async function lookupInvoice(link) {
   const { invoiceNumber } = link;
-  const recent = await stripe.paymentIntents.list({ limit: 100 });
-  let pi = recent.data.find((p) => paysInvoice(p, link));
-  if (!pi) {
-    try {
-      const found = await stripe.paymentIntents.search({
-        query: `metadata['invoiceNumber']:'${invoiceNumber}' AND status:'succeeded'`,
-        limit: 100,
-      });
-      pi = found.data.find((p) => paysInvoice(p, link));
-    } catch (err) {
-      console.error('search failed:', err.message);
-    }
+  const mine = (p) => Boolean(p.metadata) && p.metadata.invoiceNumber === invoiceNumber;
+  // The list is up to date but only holds the latest 100 payments.
+  const intents = (await stripe.paymentIntents.list({ limit: 100 })).data.filter(mine);
+  let paid = intents.find((p) => paysInvoice(p, link));
+  if (!paid) {
+    // Search reaches older payments but can lag, so re-read whatever only it returns.
+    const found = await stripe.paymentIntents.search({
+      query: `metadata['invoiceNumber']:'${invoiceNumber}'`,
+      limit: 100,
+    });
+    const older = found.data.filter((p) => !intents.some((known) => known.id === p.id));
+    intents.push(...(await Promise.all(older.map((p) => stripe.paymentIntents.retrieve(p.id)))));
+    paid = intents.find((p) => paysInvoice(p, link));
   }
-  return pi || null;
+  return { paid: paid || null, intents };
+}
+
+const REUSABLE = ['requires_payment_method', 'requires_confirmation', 'requires_action'];
+
+// One invoice, one PaymentIntent: Stripe lets a single intent succeed only once.
+// Returns { paid: true }, { busy: true } or { clientSecret }.
+async function intentForInvoice(link) {
+  const { paid, intents } = await lookupInvoice(link);
+  if (paid) return { paid: true };
+
+  const same = intents.filter((p) => p.currency === CURRENCY && p.amount === link.amountFils);
+  const open = same.filter((p) => REUSABLE.includes(p.status)).sort((a, b) => a.created - b.created);
+  // Anything neither reusable nor canceled is still in progress.
+  if (same.some((p) => p.status !== 'canceled' && !REUSABLE.includes(p.status))) return { busy: true };
+  if (open.length) return { clientSecret: open[0].client_secret };
+
+  // The key makes Stripe return the same intent to repeated or simultaneous requests.
+  // It changes only after an intent is canceled, so that a new one can be made.
+  const canceled = same.filter((p) => p.status === 'canceled').length;
+  const created = await stripe.paymentIntents.create(
+    {
+      amount: link.amountFils,
+      currency: CURRENCY,
+      description: `فاتورة كيال رقم ${link.invoiceNumber}`,
+      metadata: { invoiceNumber: link.invoiceNumber },
+      automatic_payment_methods: { enabled: true },
+    },
+    { idempotencyKey: `kayal-invoice-${link.invoiceNumber}-${link.amountFils}-${canceled}` }
+  );
+  // A repeated key replays the first response, so read the current state.
+  const now = await stripe.paymentIntents.retrieve(created.id);
+  if (paysInvoice(now, link)) return { paid: true };
+  if (!REUSABLE.includes(now.status)) return { busy: true };
+  return { clientSecret: now.client_secret };
+}
+
+// Requests for the same invoice that arrive together share one answer.
+const pending = new Map();
+function intentOnce(link) {
+  const key = `${link.invoiceNumber}:${link.amountFils}`;
+  if (!pending.has(key)) {
+    pending.set(key, intentForInvoice(link).finally(() => pending.delete(key)));
+  }
+  return pending.get(key);
 }
 
 async function receiptFor(pi) {
@@ -102,6 +148,10 @@ app.post('/generate-link', owner.requireOwner, (req, res) => {
     return res.status(400).json({ error: 'مبلغ غير صالح' });
   }
   const amountFils = Math.round(amountKwd * 1000);
+  // Stripe charges KWD only in steps of 10 fils. Refuse here, never round the owner's amount.
+  if (Math.abs(amountKwd * 1000 - amountFils) > 1e-6 || amountFils % 10 !== 0 || amountFils === 0) {
+    return res.status(400).json({ error: 'المبلغ غير مقبول للدفع: الخانة الثالثة بعد الفاصلة يجب أن تكون صفراً (مثل 1.230)' });
+  }
   const invoiceNumber = Date.now().toString().slice(-8);
   const sig = sign(amountFils, invoiceNumber);
   res.json({ amountFils, invoiceNumber, sig });
@@ -112,7 +162,7 @@ app.get('/invoice-status', async (req, res) => {
   const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);
   if (!link) return res.status(400).json({ error: 'رابط غير صالح' });
   try {
-    const pi = await findPaidIntent(link);
+    const { paid: pi } = await lookupInvoice(link);
     if (!pi) return res.json({ paid: false });
     res.json(await receiptFor(pi));
   } catch (err) {
@@ -130,23 +180,18 @@ app.post('/create-payment-intent', async (req, res) => {
     }
 
     // Never charge the same invoice twice.
-    const already = await findPaidIntent(link);
-    if (already) {
+    const result = await intentOnce(link);
+    if (result.paid) {
       return res.status(409).json({ error: 'هذه الفاتورة مدفوعة بالفعل', paid: true });
     }
+    if (result.busy) {
+      return res.status(409).json({ error: 'توجد عملية دفع جارية لهذه الفاتورة. انتظر قليلاً ثم حدّث الصفحة' });
+    }
 
-    const paymentIntent = await stripe.paymentIntents.create({
-      amount: link.amountFils,
-      currency: CURRENCY,
-      description: `فاتورة كيال رقم ${link.invoiceNumber}`,
-      metadata: { invoiceNumber: link.invoiceNumber },
-      automatic_payment_methods: { enabled: true },
-    });
-
-    res.json({ clientSecret: paymentIntent.client_secret });
+    res.json({ clientSecret: result.clientSecret });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'تعذر بدء الدفع، حاول بعد قليل' });
   }
 });
 
