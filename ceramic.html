@@ -23,7 +23,7 @@ label{display:block;margin:10px 0}
 <h1>السيراميك والرخام</h1>
 <p>سعر الوحدة = سعر المتر (بالدينار الكويتي). أدخل الكمية من ملفك وسعر المتر.</p>
 <table>
-<thead><tr><th>البند</th><th>الكمية (متر)</th><th>سعر المتر</th><th>حساب التكلفة بالدينار</th></tr></thead>
+<thead><tr><th>البند</th><th>الكمية (متر)</th><th>سعر المتر</th><th>مرة واحدة (بدون تكرار)</th><th>حساب التكلفة بالدينار</th></tr></thead>
 <tbody id="rows"></tbody>
 </table>
 <label>عدد مرات تكرار الشقة (أرضيات وحوائط ونعلات): <input type="number" id="apts" min="1" step="1" value="2" style="width:70px"></label>
@@ -32,18 +32,19 @@ label{display:block;margin:10px 0}
 <p><button onclick="addRow()">+ إضافة بند</button> <button onclick="copySummary()">نسخ الملخص</button></p>
 </div>
 <script>
-const KEY="ceramic-v5";
-let rows=[{n:"سيراميك أرضيات",q:0,p:0},{n:"سيراميك جدران",q:0,p:0},{n:"رخام",q:0,p:0},{n:"الدرج - نعلات",q:0,p:0},{n:"الدرج - قوائم",q:0,p:0},{n:"السطح",q:0,p:0},{n:"الدور الأول - خصم نعلات",q:-22,p:0},{n:"حوائط غسيل (22 × 3) لكل شقة",q:66,p:0}];
+const KEY="ceramic-v6";
+let rows=[{n:"سيراميك أرضيات",q:0,p:0},{n:"سيراميك جدران",q:0,p:0},{n:"رخام",q:0,p:0},{n:"الدرج - نعلات",q:0,p:0},{n:"الدرج - قوائم",q:0,p:0},{n:"السطح",q:0,p:0},{n:"الدور الأول - خصم نعلات",q:-22,p:0},{n:"حوائط غسيل (22 × 3) لكل شقة",q:66,p:0},{n:"حوش الأرضي",q:0,p:0,once:true}];
 try{const s=localStorage.getItem(KEY);if(s){const d=JSON.parse(s);rows=d.rows;document.getElementById("plus").checked=d.plus;document.getElementById("apts").value=d.apts||2}}catch(e){}
-function calc(){const f=(document.getElementById("plus").checked?1.1:1)*(+document.getElementById("apts").value||1);return rows.map(r=>r.q*r.p*f)}
+function calc(){const f=(document.getElementById("plus").checked?1.1:1)*(+document.getElementById("apts").value||1);return rows.map(r=>r.q*r.p*(document.getElementById("plus").checked?1.1:1)*(r.once?1:(+document.getElementById("apts").value||1)))}
 function render(){
  const tb=document.getElementById("rows");tb.innerHTML="";
  rows.forEach((r,i)=>{const tr=document.createElement("tr");
   tr.innerHTML=`<td><input value="${r.n}" style="width:130px" data-i="${i}" data-k="n"></td>
   <td><input type="number" step="any" value="${r.q}" data-i="${i}" data-k="q"></td>
   <td><input type="number" step="any" value="${r.p}" data-i="${i}" data-k="p"></td>
+  <td><input type="checkbox" data-i="${i}" data-k="once" ${r.once?"checked":""}></td>
   <td class="c">0.000</td>`;tb.appendChild(tr)});
- tb.querySelectorAll("input").forEach(el=>el.oninput=()=>{const r=rows[el.dataset.i];r[el.dataset.k]=el.dataset.k==="n"?el.value:+el.value||0;update()});
+ tb.querySelectorAll("input").forEach(el=>el.oninput=el.onchange=()=>{const r=rows[el.dataset.i];r[el.dataset.k]=el.dataset.k==="n"?el.value:el.dataset.k==="once"?el.checked:+el.value||0;update()});
  update()}
 function update(){const c=calc();document.querySelectorAll(".c").forEach((e,i)=>e.textContent=c[i].toFixed(3));
  document.getElementById("total").textContent=c.reduce((a,b)=>a+b,0).toFixed(3);
