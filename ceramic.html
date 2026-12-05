@@ -31,8 +31,8 @@ label{display:block;margin:10px 0}
 <p><button onclick="addRow()">+ إضافة بند</button> <button onclick="copySummary()">نسخ الملخص</button></p>
 </div>
 <script>
-const KEY="ceramic-v2";
-let rows=[{n:"سيراميك أرضيات",q:0,p:0},{n:"سيراميك جدران",q:0,p:0},{n:"رخام",q:0,p:0},{n:"الدرج - نعلات",q:0,p:0},{n:"الدرج - قوائم",q:0,p:0}];
+const KEY="ceramic-v3";
+let rows=[{n:"سيراميك أرضيات",q:0,p:0},{n:"سيراميك جدران",q:0,p:0},{n:"رخام",q:0,p:0},{n:"الدرج - نعلات",q:0,p:0},{n:"الدرج - قوائم",q:0,p:0},{n:"السطح",q:0,p:0}];
 try{const s=localStorage.getItem(KEY);if(s){const d=JSON.parse(s);rows=d.rows;document.getElementById("plus").checked=d.plus}}catch(e){}
 function calc(){const f=document.getElementById("plus").checked?1.1:1;return rows.map(r=>r.q*r.p*f)}
 function render(){
