@@ -5,6 +5,7 @@ const COLORS = ['#16345f', '#7a5c2e', '#3d6b5a', '#5b4b8a', '#8a4b4b', '#4b6a8a'
 let shop = { products: [], wastePercent: 0, deliveryFils: 0 };
 let category = 'الكل';
 const cart = new Map(); // id -> boxes
+const work = new Map(); // service id -> whole square metres
 
 const boxesFor = (area, p) => Math.ceil((area * (1 + shop.wastePercent / 100)) / p.boxM2 - 1e-9);
 
@@ -54,8 +55,10 @@ function renderGrid() {
 function renderCart() {
   const rows = [...cart].map(([id, boxes]) => ({ p: shop.products.find((x) => x.id === id), boxes }));
   $('checkout').disabled = rows.length === 0;
+  renderServices();
   if (!rows.length) { $('cart').replaceChildren(el('div', { className: 'empty' }, 'السلة فارغة')); return; }
-  const sub = rows.reduce((s, r) => s + r.boxes * r.p.boxFils, 0);
+  const svcFils = [...work].reduce((s, [id, m2]) => s + m2 * shop.services.find((x) => x.id === id).perM2Fils, 0);
+  const sub = rows.reduce((s, r) => s + r.boxes * r.p.boxFils, 0) + svcFils;
   const nodes = rows.map(({ p, boxes }) => {
     const q = el('input', { type: 'number', className: 'qty', min: '1', max: '2000', step: '1', value: String(boxes) });
     q.onchange = () => { const n = parseInt(q.value, 10); if (n >= 1 && n <= 2000) cart.set(p.id, n); renderCart(); };
@@ -63,10 +66,22 @@ function renderCart() {
     rm.onclick = () => { cart.delete(p.id); renderCart(); };
     return el('div', { className: 'line' }, el('div', { className: 't' }, p.name, el('div', { className: 'meta' }, 'علب: '), ), q, el('b', {}, kwd(boxes * p.boxFils)), rm);
   });
+  if (svcFils) nodes.push(el('div', { className: 'sum' }, el('span', {}, 'المصنعية والخدمات'), el('span', {}, kwd(svcFils) + ' د.ك')));
   nodes.push(el('div', { className: 'sum' }, el('span', {}, 'المجموع'), el('span', {}, kwd(sub) + ' د.ك')));
   if (shop.deliveryFils) nodes.push(el('div', { className: 'sum' }, el('span', {}, 'التوصيل'), el('span', {}, kwd(shop.deliveryFils) + ' د.ك')));
   nodes.push(el('div', { className: 'sum total' }, el('span', {}, 'الإجمالي'), el('span', {}, kwd(sub + shop.deliveryFils) + ' د.ك')));
   $('cart').replaceChildren(...nodes);
+}
+
+// Optional workmanship: each service is charged per whole square metre.
+function renderServices() {
+  const box = $('services');
+  if (!shop.services || !shop.services.length) { box.replaceChildren(); return; }
+  box.replaceChildren(el('h2', {}, 'خدمات التنفيذ (مصنعية)'), ...shop.services.map((x) => {
+    const m2 = el('input', { type: 'number', className: 'qty', min: '0', max: '5000', step: '1', value: String(work.get(x.id) || 0) });
+    m2.onchange = () => { const n = parseInt(m2.value, 10); if (n >= 1 && n <= 5000) work.set(x.id, n); else work.delete(x.id); renderCart(); };
+    return el('div', { className: 'line' }, el('div', { className: 't' }, x.name, el('div', { className: 'meta' }, `${kwd(x.perM2Fils)} د.ك / م² · ${x.note}`)), m2, el('span', { className: 'meta' }, 'م²'));
+  }));
 }
 
 async function checkout() {
@@ -75,7 +90,7 @@ async function checkout() {
   try {
     const res = await fetch('/shop/checkout', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ items: [...cart].map(([id, boxes]) => ({ id, boxes })) }),
+      body: JSON.stringify({ items: [...cart].map(([id, boxes]) => ({ id, boxes })), services: [...work].map(([id, m2]) => ({ id, m2 })) }),
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || 'تعذر إنشاء الطلب');

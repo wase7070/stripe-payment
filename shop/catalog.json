@@ -1,13 +1,109 @@
 {
-  "_note": "أسعار تجريبية: عدّلها بأسعارك الحقيقية. pricePerM2 بالدينار الكويتي، boxM2 مساحة العلبة بالمتر المربع، piecesPerBox عدد القطع في العلبة.",
+  "_note": "أسعار تجريبية: عدّلها بأسعارك الحقيقية. pricePerM2 بالدينار الكويتي، boxM2 مساحة العلبة بالمتر المربع، piecesPerBox عدد القطع في العلبة. services: مصنعية بالدينار للمتر المربع (أسعار تجريبية).",
   "wastePercent": 10,
   "products": [
-    { "id": "floor-60-grey",  "name": "سيراميك أرضيات رمادي 60×60", "category": "أرضيات", "finish": "مطفي",  "size": "60×60", "pricePerM2": 4.500, "boxM2": 1.44, "piecesPerBox": 4, "inStock": true },
-    { "id": "floor-80-marble","name": "بورسلان رخامي أبيض 80×80",  "category": "أرضيات", "finish": "لامع",  "size": "80×80", "pricePerM2": 8.900, "boxM2": 1.28, "piecesPerBox": 2, "inStock": true },
-    { "id": "floor-60-wood",  "name": "سيراميك خشبي 20×120",       "category": "أرضيات", "finish": "مطفي",  "size": "20×120","pricePerM2": 6.200, "boxM2": 1.44, "piecesPerBox": 6, "inStock": true },
-    { "id": "wall-30-white",  "name": "سيراميك جدران أبيض 30×60",   "category": "جدران",  "finish": "لامع",  "size": "30×60", "pricePerM2": 3.800, "boxM2": 1.44, "piecesPerBox": 8, "inStock": true },
-    { "id": "wall-30-beige",  "name": "سيراميك جدران بيج 30×90",    "category": "جدران",  "finish": "مطفي",  "size": "30×90", "pricePerM2": 5.400, "boxM2": 1.62, "piecesPerBox": 6, "inStock": true },
-    { "id": "bath-25-blue",   "name": "سيراميك حمامات أزرق 25×40",  "category": "حمامات", "finish": "لامع",  "size": "25×40", "pricePerM2": 3.200, "boxM2": 1.50, "piecesPerBox": 15,"inStock": true },
-    { "id": "out-60-antislip","name": "سيراميك خارجي مانع للانزلاق 60×60", "category": "خارجي", "finish": "خشن", "size": "60×60", "pricePerM2": 5.900, "boxM2": 1.44, "piecesPerBox": 4, "inStock": false }
+    {
+      "id": "floor-60-grey",
+      "name": "سيراميك أرضيات رمادي 60×60",
+      "category": "أرضيات",
+      "finish": "مطفي",
+      "size": "60×60",
+      "pricePerM2": 4.5,
+      "boxM2": 1.44,
+      "piecesPerBox": 4,
+      "inStock": true
+    },
+    {
+      "id": "floor-80-marble",
+      "name": "بورسلان رخامي أبيض 80×80",
+      "category": "أرضيات",
+      "finish": "لامع",
+      "size": "80×80",
+      "pricePerM2": 8.9,
+      "boxM2": 1.28,
+      "piecesPerBox": 2,
+      "inStock": true
+    },
+    {
+      "id": "floor-60-wood",
+      "name": "سيراميك خشبي 20×120",
+      "category": "أرضيات",
+      "finish": "مطفي",
+      "size": "20×120",
+      "pricePerM2": 6.2,
+      "boxM2": 1.44,
+      "piecesPerBox": 6,
+      "inStock": true
+    },
+    {
+      "id": "wall-30-white",
+      "name": "سيراميك جدران أبيض 30×60",
+      "category": "جدران",
+      "finish": "لامع",
+      "size": "30×60",
+      "pricePerM2": 3.8,
+      "boxM2": 1.44,
+      "piecesPerBox": 8,
+      "inStock": true
+    },
+    {
+      "id": "wall-30-beige",
+      "name": "سيراميك جدران بيج 30×90",
+      "category": "جدران",
+      "finish": "مطفي",
+      "size": "30×90",
+      "pricePerM2": 5.4,
+      "boxM2": 1.62,
+      "piecesPerBox": 6,
+      "inStock": true
+    },
+    {
+      "id": "bath-25-blue",
+      "name": "سيراميك حمامات أزرق 25×40",
+      "category": "حمامات",
+      "finish": "لامع",
+      "size": "25×40",
+      "pricePerM2": 3.2,
+      "boxM2": 1.5,
+      "piecesPerBox": 15,
+      "inStock": true
+    },
+    {
+      "id": "out-60-antislip",
+      "name": "سيراميك خارجي مانع للانزلاق 60×60",
+      "category": "خارجي",
+      "finish": "خشن",
+      "size": "60×60",
+      "pricePerM2": 5.9,
+      "boxM2": 1.44,
+      "piecesPerBox": 4,
+      "inStock": false
+    }
+  ],
+  "services": [
+    {
+      "id": "svc-install-floor",
+      "name": "تركيب أرضيات (مصنعية)",
+      "pricePerM2": 2.5,
+      "note": "شامل اللصق والفواصل"
+    },
+    {
+      "id": "svc-install-wall",
+      "name": "تركيب جدران (مصنعية)",
+      "pricePerM2": 3.0,
+      "note": "شامل اللصق والفواصل"
+    },
+    {
+      "id": "svc-remove-old",
+      "name": "إزالة السيراميك القديم",
+      "pricePerM2": 1.5,
+      "note": "شامل رفع الأنقاض"
+    },
+    {
+      "id": "svc-waterproof",
+      "name": "عزل مائي للحمامات",
+      "pricePerM2": 2.0,
+      "note": "قبل التركيب"
+    }
   ]
 }

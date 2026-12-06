@@ -220,19 +220,20 @@ app.get('/shop/catalog', limit('shop-catalog', 60), (req, res) => {
   res.json({
     wastePercent: catalog.wastePercent,
     deliveryFils: DELIVERY_FILS,
+    services: catalog.services,
     products: catalog.products.map(({ id, name, category, finish, size, boxM2, piecesPerBox, pricePerM2Fils, boxFils, inStock }) =>
       ({ id, name, category, finish, size, boxM2, piecesPerBox, pricePerM2Fils, boxFils, inStock })),
   });
 });
 app.post('/shop/checkout', limit('shop-checkout', 20), (req, res) => {
-  const order = priceOrder(catalog, req.body && req.body.items, { deliveryFils: DELIVERY_FILS });
+  const order = priceOrder(catalog, req.body && req.body.items, { deliveryFils: DELIVERY_FILS, services: (req.body && req.body.services) || [] });
   if (order.error) return res.status(400).json({ error: order.error });
   if (order.totalFils > MAX_FILS) return res.status(400).json({ error: 'قيمة الطلب كبيرة جداً، تواصل معنا' });
   if (order.totalFils < MIN_FILS || order.totalFils % 10 !== 0) return res.status(400).json({ error: 'قيمة الطلب غير مقبولة للدفع' });
   const invoiceNumber = String(crypto.randomInt(1e11, 1e12));
   const sig = sign(order.totalFils, invoiceNumber);
-  audit('shop.order_created', { req, invoice: invoiceNumber, amountFils: order.totalFils, order: order.lines.map((l) => `${l.id}x${l.boxes}`).join(',') });
-  res.json({ amountFils: order.totalFils, invoiceNumber, sig, lines: order.lines, subtotalFils: order.subtotalFils, deliveryFils: order.deliveryFils });
+  audit('shop.order_created', { req, invoice: invoiceNumber, amountFils: order.totalFils, order: [...order.lines.map((l) => `${l.id}x${l.boxes}`), ...order.serviceLines.map((l) => `${l.id}x${l.m2}m2`)].join(',') });
+  res.json({ amountFils: order.totalFils, invoiceNumber, sig, lines: order.lines, serviceLines: order.serviceLines, subtotalFils: order.subtotalFils, deliveryFils: order.deliveryFils });
 });
 
 // Customer page asks: is this invoice already paid?

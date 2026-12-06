@@ -20,3 +20,12 @@ test('boxes needed include waste and round up', () => {
   assert.equal(boxesFor(10, 1.44, 10), 8); // 11 m² / 1.44 = 7.64
   assert.equal(boxesFor(1.44, 1.44, 0), 1);
 });
+test('services are priced from the catalog and validated', () => {
+  const items = [{ id: 'floor-60-grey', boxes: 1 }];
+  const r = priceOrder(catalog, items, { services: [{ id: 'svc-install-floor', m2: 10 }] });
+  assert.equal(r.totalFils, catalog.products[0].boxFils + 10 * 2500);
+  for (const services of [[{ id: 'x', m2: 1 }], [{ id: 'svc-install-floor', m2: 0 }], [{ id: 'svc-install-floor', m2: 1.5 }],
+    [{ id: 'svc-install-floor', m2: 1 }, { id: 'svc-install-floor', m2: 1 }], 'bad']) {
+    assert.ok(priceOrder(catalog, items, { services }).error, JSON.stringify(services));
+  }
+});
