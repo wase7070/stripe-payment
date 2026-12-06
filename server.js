@@ -211,6 +211,30 @@ app.post('/generate-link', auth.requirePermission('links:create'), limit('genera
   res.json({ amountFils, invoiceNumber, sig });
 });
 
+// Ceramic shop: the customer picks boxes, the server prices them from shop/catalog.json
+// and answers with the same signed link the owner's invoices use. Paying is unchanged.
+const { loadCatalog, priceOrder } = require('./shop/pricing');
+const catalog = loadCatalog();
+const DELIVERY_FILS = fils(process.env.SHOP_DELIVERY_KWD, 0);
+app.get('/shop/catalog', limit('shop-catalog', 60), (req, res) => {
+  res.json({
+    wastePercent: catalog.wastePercent,
+    deliveryFils: DELIVERY_FILS,
+    products: catalog.products.map(({ id, name, category, finish, size, boxM2, piecesPerBox, pricePerM2Fils, boxFils, inStock }) =>
+      ({ id, name, category, finish, size, boxM2, piecesPerBox, pricePerM2Fils, boxFils, inStock })),
+  });
+});
+app.post('/shop/checkout', limit('shop-checkout', 20), (req, res) => {
+  const order = priceOrder(catalog, req.body && req.body.items, { deliveryFils: DELIVERY_FILS });
+  if (order.error) return res.status(400).json({ error: order.error });
+  if (order.totalFils > MAX_FILS) return res.status(400).json({ error: 'قيمة الطلب كبيرة جداً، تواصل معنا' });
+  if (order.totalFils < MIN_FILS || order.totalFils % 10 !== 0) return res.status(400).json({ error: 'قيمة الطلب غير مقبولة للدفع' });
+  const invoiceNumber = String(crypto.randomInt(1e11, 1e12));
+  const sig = sign(order.totalFils, invoiceNumber);
+  audit('shop.order_created', { req, invoice: invoiceNumber, amountFils: order.totalFils, order: order.lines.map((l) => `${l.id}x${l.boxes}`).join(',') });
+  res.json({ amountFils: order.totalFils, invoiceNumber, sig, lines: order.lines, subtotalFils: order.subtotalFils, deliveryFils: order.deliveryFils });
+});
+
 // Customer page asks: is this invoice already paid?
 app.get('/invoice-status', limit('invoice-status', 60), async (req, res) => {
   const link = verifyLink(req.query.amount, req.query.inv, req.query.sig, false);

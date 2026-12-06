@@ -40,7 +40,7 @@ function policy({ scripts, stripe }) {
   return Object.entries(directives).map(([k, v]) => `${k} ${v.join(' ')}`).join('; ');
 }
 
-const API = /^\/(api|login|logout|session|generate-link|invoice-status|create-payment-intent|wallet-status)(\/|$)/i;
+const API = /^\/(api|login|logout|session|generate-link|invoice-status|create-payment-intent|wallet-status|shop\/(catalog|checkout))(\/|$)/i;
 // The address is decoded first, exactly as the file server will read it.
 function isPayPath(requestPath) {
   let decoded;

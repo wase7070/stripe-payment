@@ -6,7 +6,7 @@ const { redact } = require('./log');
 const { clientIp } = require('./limits');
 
 // Only these fields can ever be written.
-const FIELDS = ['user', 'role', 'reason', 'permission', 'path', 'limit', 'invoice', 'amountFils', 'mfa'];
+const FIELDS = ['user', 'role', 'reason', 'permission', 'path', 'limit', 'invoice', 'amountFils', 'mfa', 'order'];
 
 function createAudit({ secret, write = (line) => console.log(line), now = Date.now }) {
   const key = crypto.createHash('sha256').update(`audit\n${secret || crypto.randomBytes(32).toString('hex')}`).digest();
